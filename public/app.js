@@ -67,6 +67,14 @@ const formatDateTime = (iso) =>
 
 const initials = (name) =>
   String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+// A person's picture, or their initials when they haven't added one.
+function avatar(person, cls = '') {
+  const name = person?.displayName ?? person?.name ?? '';
+  const url = person?.id ? state.info?.avatars?.[person.id] : null;
+  return url
+    ? `<span class="avatar has-img ${cls}"><img src="${esc(url)}" alt="" loading="lazy"></span>`
+    : `<span class="avatar ${cls}">${esc(initials(name))}</span>`;
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -362,7 +370,7 @@ function renderShell() {
   bell.href = isAdmin ? '#/requests' : '#/';
   bell.setAttribute('aria-label', isAdmin ? 'Fund requests' : 'Announcements');
   bell.innerHTML = `${ICONS.bell}${unread ? `<span class="badge">${unread}</span>` : ''}`;
-  document.getElementById('avatar').innerHTML = `<span class="avatar">${esc(initials(user.displayName))}</span>`;
+  document.getElementById('avatar').innerHTML = avatar(user);
   document.getElementById('logout').innerHTML = ICONS.logout;
   // A red dot on the menu button when something inside is waiting (e.g. fund requests).
   const waiting = isAdmin ? pending : unseenAnnouncements().length + (unreadGoalComment() ? 1 : 0);
@@ -989,7 +997,7 @@ async function renderTeam() {
       const link = m.status === 'invited' && m.inviteToken ? inviteLink(m.inviteToken) : '';
       return `
       <tr class="clickable" data-open="${esc(m.id)}">
-        <td><div class="person"><span class="avatar sm ${m.role === 'admin' ? '' : 'blue'}">${esc(initials(m.displayName))}</span>
+        <td><div class="person">${avatar(m, `sm ${m.role === 'admin' ? '' : 'blue'}`)}
           <div><strong>${esc(m.displayName)}</strong> ${m.role === 'admin' ? '<span class="tag blue">Admin</span>' : ''} ${m.notifications ? '<span title="Phone notifications on" aria-label="Phone notifications on">🔔</span>' : ''}
           <div class="sub">${m.username ? '@' + esc(m.username) : 'Not signed up yet'}</div>
           ${link ? `<div class="invite-box"><input readonly value="${esc(link)}"><button class="btn soft small" data-copy="${esc(link)}">Copy link</button></div>` : ''}</div></div></td>
@@ -1013,7 +1021,7 @@ async function renderTeam() {
             ? `<ul class="tx-list">${pending
                 .slice(0, 5)
                 .map(
-                  (r) => `<li class="tx"><span class="avatar sm blue">${esc(initials(r.member?.displayName))}</span>
+                  (r) => `<li class="tx">${avatar(r.member, 'sm blue')}
                     <div style="min-width:0"><div class="tx-title">${esc(r.member?.displayName)}</div><div class="tx-sub">${esc(r.title)} · ${potLabel(r.pot)}</div></div>
                     <div class="tx-amt">${money(r.amount)}</div></li>`,
                 )
@@ -1380,7 +1388,7 @@ function requestCard(r, { admin }) {
       <div class="req-top">
         ${
           admin
-            ? `<div class="person"><span class="avatar sm blue">${esc(initials(r.member?.displayName))}</span><div><strong>${esc(r.member?.displayName ?? 'Member')}</strong><div class="sub">${r.member?.username ? '@' + esc(r.member.username) + ' · ' : ''}${esc(formatDateTime(r.createdAt))}</div></div></div>`
+            ? `<div class="person">${avatar(r.member, 'sm blue')}<div><strong>${esc(r.member?.displayName ?? 'Member')}</strong><div class="sub">${r.member?.username ? '@' + esc(r.member.username) + ' · ' : ''}${esc(formatDateTime(r.createdAt))}</div></div></div>`
             : `<div><strong style="font-size:16px">${esc(r.title)}</strong><div class="muted" style="font-size:13px">${esc(formatDateTime(r.createdAt))}</div></div>`
         }
         <div class="amt"><b>${money(r.amount, { always: true })}</b><div>${potChip(r.pot)} ${statusPill(r.status)}</div></div>
@@ -1778,7 +1786,7 @@ async function renderScoutingBoard() {
     .map(
       (m, i) => `
     <tr class="clickable" data-scout="${esc(m.id)}">
-      <td><div class="person"><span class="avatar sm ${m.role === 'admin' ? '' : 'blue'}">${esc(initials(m.displayName))}</span><div><strong>${i < 3 && m.week.dms ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(m.displayName)}</strong><div class="sub">${m.username ? '@' + esc(m.username) : ''}</div></div></div></td>
+      <td><div class="person">${avatar(m, `sm ${m.role === 'admin' ? '' : 'blue'}`)}<div><strong>${i < 3 && m.week.dms ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(m.displayName)}</strong><div class="sub">${m.username ? '@' + esc(m.username) : ''}</div></div></div></td>
       <td>${!m.today ? '<span class="pill declined">Not yet</span>' : m.today.metMinimum ? '<span class="pill active">Minimum met</span>' : '<span class="pill pending">Below minimum</span>'}</td>
       <td class="num ${m.today ? (m.today.dms >= data.minimum.dms ? 'pos' : 'neg') : ''}"><b>${m.today ? m.today.dms : '—'}</b></td>
       <td class="num ${m.today ? (m.today.posts >= data.minimum.posts ? 'pos' : 'neg') : ''}"><b>${m.today ? m.today.posts : '—'}</b></td>
@@ -1905,7 +1913,7 @@ function teamScoutingCard(data) {
         data.members.length
           ? `<ul class="tx-list">${data.members
               .map(
-                (m) => `<li class="tx"><span class="avatar sm blue">${esc(initials(m.displayName))}</span>
+                (m) => `<li class="tx">${avatar(m, 'sm blue')}
                   <div style="min-width:0"><div class="tx-title">${esc(m.displayName)}</div>
                   <div class="tx-sub">${m.today ? `${m.today.dms} messages · ${m.today.posts} posts · ${m.today.engagements} comments · ${m.today.responses} responses` : 'Not logged yet'}</div></div>
                   ${!m.today ? '<span class="pill declined">Not yet</span>' : m.today.metMinimum ? '<span class="pill active">Met</span>' : '<span class="pill pending">Below</span>'}</li>`,
@@ -1944,7 +1952,7 @@ function teamGoalsCard(data) {
               .map((m) => {
                 const done = m.goals.filter((g) => g.done).length;
                 const pct = Math.round((done / m.goals.length) * 100);
-                return `<div class="tg-row"><span class="avatar sm blue">${esc(initials(m.displayName))}</span>
+                return `<div class="tg-row">${avatar(m, 'sm blue')}
                   <div><div class="tg-name"><b>${esc(m.displayName)}</b><span>${done}/${m.goals.length}</span></div>
                   <div class="track"><div style="width:${pct}%;background:linear-gradient(90deg,var(--gold-bright),var(--gold))"></div></div></div></div>`;
               })
@@ -2029,7 +2037,7 @@ async function renderGoalsBoard() {
     .map(
       (m) => `
     <div class="s6"><section class="card">
-      <div class="card-head"><div class="person"><span class="avatar sm ${m.role === 'admin' ? '' : 'blue'}">${esc(initials(m.displayName))}</span><div><strong>${esc(m.displayName)}</strong><div class="sub">${m.username ? '@' + esc(m.username) : ''}</div></div></div></div>
+      <div class="card-head"><div class="person">${avatar(m, `sm ${m.role === 'admin' ? '' : 'blue'}`)}<div><strong>${esc(m.displayName)}</strong><div class="sub">${m.username ? '@' + esc(m.username) : ''}</div></div></div></div>
       ${m.goals.length ? progressBar(m.goals) : ''}
       <div style="margin-top:14px">${goalList(m.goals, { editable: false })}</div>
       <form class="comment-form" data-user="${esc(m.id)}" style="margin-top:14px">
@@ -2065,6 +2073,20 @@ function renderAccount() {
   setTitle('Account', 'Your profile and password');
   app.innerHTML = `
     <div class="grid">
+      <div class="s7"><section class="card profile-card">
+        <div class="card-head"><h2>Profile picture</h2></div>
+        <div class="profile-row">
+          ${avatar(u, 'xl')}
+          <div class="profile-act">
+            <b>${esc(u.displayName)}</b>
+            <span class="muted">Your team sees this picture next to your name.</span>
+            <div class="profile-btns">
+              <label class="btn small" id="photo-btn">${ICONS.image} ${state.info.avatars?.[u.id] ? 'Change picture' : 'Add a picture'}<input type="file" accept="image/*" id="photo-input" hidden></label>
+              ${state.info.avatars?.[u.id] ? '<button type="button" class="btn soft small" id="photo-remove">Remove</button>' : ''}
+            </div>
+          </div>
+        </div>
+      </section></div>
       <div class="s5"><section class="card">
         <div class="cardstack" style="height:200px;margin-bottom:10px">
           <div class="vcard front" style="${potVars('business')}">
@@ -2101,6 +2123,34 @@ function renderAccount() {
       </section></div>
     </div>`;
   fillPushCard();
+  const setAvatar = async (url) => {
+    await api('/api/me/avatar', { method: 'PUT', body: { avatar: url } });
+    state.info.avatars = { ...(state.info.avatars || {}) };
+    if (url) state.info.avatars[u.id] = url;
+    else delete state.info.avatars[u.id];
+    renderShell();
+    renderAccount();
+  };
+  app.querySelector('#photo-input').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const btn = app.querySelector('#photo-btn');
+    btn.classList.add('busy');
+    btn.childNodes[1].textContent = ' Uploading…';
+    try {
+      const url = await uploadPicture(file, { folder: 'avatars', name: u.username, handleUploadUrl: '/api/me/avatar/upload', square: true, max: 400 });
+      await setAvatar(url);
+      toast('Profile picture saved');
+    } catch (err) {
+      toast(err.message);
+      renderAccount();
+    }
+  });
+  app.querySelector('#photo-remove')?.addEventListener('click', async () => {
+    if (!confirm('Remove your profile picture?')) return;
+    await setAvatar(null);
+    toast('Picture removed');
+  });
   onSubmit(app.querySelector('#email-form'), async (d) => {
     const { email } = await api('/api/me/email', { method: 'PUT', body: { email: d.email } });
     state.info.user.email = email;
@@ -2400,7 +2450,7 @@ async function renderIncentivesAdmin() {
                   .join('')}</ul></details>`
               : '';
             return `<div class="inc-mrow">
-              <span class="avatar sm blue">${esc(initials(m.name))}</span>
+              ${avatar(m, 'sm blue')}
               <div class="inc-mmain"><div class="inc-mname"><b>${esc(m.name)}</b>
                 <span class="pill ${m.count ? 'active' : 'muted-pill'}">${weekly ? `${m.count} week${m.count === 1 ? '' : 's'}` : `×${m.count}`}</span>
                 ${weekly && m.thisWeek ? '<span class="pill active">This week ✓</span>' : ''}</div>
@@ -2421,7 +2471,7 @@ async function renderIncentivesAdmin() {
             const [cls, label] = INC_STATUS[m.status] || INC_STATUS.available;
             const won = m.status === 'won';
             return `<div class="inc-mrow">
-              <span class="avatar sm blue">${esc(initials(m.name))}</span>
+              ${avatar(m, 'sm blue')}
               <div class="inc-mmain"><div class="inc-mname"><b>${esc(m.name)}</b><span class="pill ${cls}">${label}</span></div>${incBar(inc, m.progress, won)}</div>
               <div class="inc-mact">${
                 won
@@ -2755,21 +2805,24 @@ function bookCover(title) {
 }
 
 // Shrink a photo to a book-cover size JPEG before uploading (phone photos are big).
-async function coverJpeg(file) {
+async function coverJpeg(file, { square = false, max = 900 } = {}) {
   if (!/^image\//.test(file.type || '')) throw new Error('Please choose a picture (JPG or PNG).');
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    // Square pictures (profile photos) are cropped from the middle.
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const [sx, sy, sw, sh] = square ? [(img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side] : [0, 0, img.naturalWidth, img.naturalHeight];
+    const scale = Math.min(1, max / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.width = Math.max(1, Math.round(sw * scale));
+    c.height = Math.max(1, Math.round(sh * scale));
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0, c.width, c.height);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that picture.'))), 'image/jpeg', 0.85));
   } catch (err) {
     throw new Error(err.message?.includes('picture') ? err.message : 'Could not read that picture. Try a JPG or PNG.');
@@ -2778,15 +2831,18 @@ async function coverJpeg(file) {
   }
 }
 // Upload a cover picture; returns its URL.
-async function uploadCover(file, title) {
-  const [{ upload }, jpeg] = await Promise.all([loadBlobUpload(), coverJpeg(file)]);
-  const safe = String(title || 'cover').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'cover';
+function uploadCover(file, title) {
+  return uploadPicture(file, { folder: 'covers', name: title, handleUploadUrl: '/api/admin/library/upload' });
+}
+async function uploadPicture(file, { folder, name, handleUploadUrl, square = false, max = 900 }) {
+  const [{ upload }, jpeg] = await Promise.all([loadBlobUpload(), coverJpeg(file, { square, max })]);
+  const safe = String(name || 'picture').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'picture';
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 60000);
   try {
-    const result = await upload(`covers/${safe}.jpg`, jpeg, {
+    const result = await upload(`${folder}/${safe}.jpg`, jpeg, {
       access: 'public',
-      handleUploadUrl: '/api/admin/library/upload',
+      handleUploadUrl,
       headers: { 'X-Requested-With': 'prime-money' },
       contentType: 'image/jpeg',
       abortSignal: stop.signal,

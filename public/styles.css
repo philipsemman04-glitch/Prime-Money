@@ -777,3 +777,15 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .cover-preview img { width: 100%; height: 100%; object-fit: cover; }
 .cover-btn { cursor: pointer; }
 .cover-btn.busy { opacity: 0.6; pointer-events: none; }
+
+/* ---------- profile pictures ---------- */
+.avatar.has-img { overflow: hidden; background: var(--surface-2); padding: 0; }
+.avatar.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar.xl { width: 88px; height: 88px; border-radius: 26px; font-size: 30px; }
+.profile-row { display: flex; align-items: center; gap: 18px; }
+.profile-act { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.profile-act b { font-size: 17px; color: var(--navy); }
+.profile-act .muted { font-size: 13px; }
+.profile-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#photo-btn { cursor: pointer; }
+#photo-btn.busy { opacity: 0.6; pointer-events: none; }

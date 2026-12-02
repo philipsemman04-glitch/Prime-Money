@@ -1018,6 +1018,41 @@ scenario('to-do list: tasks can have a start and end time, and the phone is remi
   assert.equal(pushes.length, 2);
 });
 
+scenario('profile pictures: each person uploads their own, and everyone sees it', async (t, makeStore) => {
+  const deleted = [];
+  const blob = {
+    enabled: true,
+    async handleUpload({ body, onBeforeGenerateToken }) {
+      const opts = await onBeforeGenerateToken(body.payload.pathname, null, false);
+      assert.deepEqual(opts.allowedContentTypes, ['image/jpeg', 'image/png', 'image/webp']);
+      return { type: 'blob.generate-client-token', clientToken: 'client-token' };
+    },
+    async del(url) { deleted.push(url); },
+  };
+  const { base, close } = await startServer(makeStore, { blob });
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const adaId = await memberId(admin, 'ada');
+  const token = (pathname) => ({ type: 'blob.generate-client-token', payload: { pathname, clientPayload: null, multipart: false } });
+
+  assert.equal((await ada('/api/me/avatar/upload', { method: 'POST', body: token('avatars/ada.jpg') })).body.clientToken, 'client-token');
+  assert.equal((await ada('/api/me/avatar/upload', { method: 'POST', body: token('library/book.pdf') })).status, 400); // pictures only
+  assert.equal((await client(base)('/api/me/avatar/upload', { method: 'POST', body: token('avatars/x.jpg') })).status, 401);
+
+  const pic1 = 'https://abc123.public.blob.vercel-storage.com/avatars/ada-a1.jpg';
+  const pic2 = 'https://abc123.public.blob.vercel-storage.com/avatars/ada-b2.jpg';
+  assert.equal((await ada('/api/me/avatar', { method: 'PUT', body: { avatar: 'https://evil.example/a.jpg' } })).status, 400);
+  assert.equal((await ada('/api/me/avatar', { method: 'PUT', body: { avatar: 'https://abc123.public.blob.vercel-storage.com/covers/book.jpg' } })).status, 400);
+  assert.equal((await ada('/api/me/avatar', { method: 'PUT', body: { avatar: pic1 } })).status, 200);
+  assert.equal((await admin('/api/state')).body.avatars[adaId], pic1); // the team sees it
+  assert.equal((await ada('/api/state')).body.avatars[adaId], pic1);
+  await ada('/api/me/avatar', { method: 'PUT', body: { avatar: pic2 } });
+  assert.deepEqual(deleted, [pic1]); // the old picture is deleted
+  await ada('/api/me/avatar', { method: 'PUT', body: { avatar: null } });
+  assert.equal((await admin('/api/state')).body.avatars[adaId], undefined);
+  assert.deepEqual(deleted, [pic1, pic2]);
+});
+
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {
   const deleted = [];
   const blob = {

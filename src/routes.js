@@ -460,6 +460,8 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       baseCurrency: 'USD',
       rates: { NGN: rate },
       user: req.user ? publicUser(req.user) : null,
+      // Everyone's profile pictures, by member id, so they show across the app.
+      avatars: req.user ? Object.fromEntries((await store.listSettings('avatar:')).map((r) => [r.key.slice('avatar:'.length), r.value])) : undefined,
       categories: { income: INCOME_CATEGORIES, expense: EXPENSE_CATEGORIES },
     });
   });
@@ -1345,6 +1347,40 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     await store.setSetting(key, JSON.stringify(win));
     if (win.paid) await pushTo([userId], { title: `🎁 Reward on its way: ${inc.reward}`, body: `For unlocking ${inc.title}. Well done!`, url: '/#/incentives', tag: `incentive-${inc.id}` });
     res.json({ ok: true });
+  });
+
+  // --- profile pictures -----------------------------------------------------
+  // Each member's photo is an uploaded image; the setting "avatar:<member id>".
+
+  const isAvatarUrl = (u) => isBlobUrl(u) && new URL(u).pathname.startsWith('/avatars/');
+
+  // Gives the member's browser permission to upload one picture straight to storage.
+  app.post('/api/me/avatar/upload', requireUser, async (req, res) => {
+    if (!blob.enabled) return res.status(503).json({ error: 'File storage is not set up yet.' });
+    try {
+      const result = await blob.handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async (pathname) => {
+          if (!String(pathname).startsWith('avatars/')) throw new Error('Only profile pictures can be uploaded here.');
+          return { allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'], maximumSizeInBytes: 5 * 1024 * 1024, addRandomSuffix: true };
+        },
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message || 'Upload could not start.' });
+    }
+  });
+
+  app.put('/api/me/avatar', requireUser, async (req, res) => {
+    const avatar = req.body?.avatar ? String(req.body.avatar) : null;
+    if (avatar && !isAvatarUrl(avatar)) return res.status(400).json({ error: 'Upload the picture again.' });
+    const key = `avatar:${req.user.id}`;
+    const old = await store.getSetting(key);
+    if (avatar) await store.setSetting(key, avatar);
+    else await store.deleteSetting(key);
+    if (old && old !== avatar && isBlobUrl(old) && blob.enabled) await blob.del(old).catch((err) => console.error('Could not delete picture:', err.message));
+    res.json({ avatar });
   });
 
   // --- to-do list ----------------------------------------------------------
