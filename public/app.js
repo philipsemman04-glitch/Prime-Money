@@ -118,6 +118,7 @@ const ICONS = {
   book: svg('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 14),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 13),
   todo: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>'),
   trophy: svg('<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/>'),
   menu: svg('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'),
@@ -2599,16 +2600,69 @@ function openAwardForm(inc, userId, name) {
 
 // --- to-do list --------------------------------------------------------------
 
+// "14:30" -> "2:30 PM"
+function clock(t) {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+// Current time in the team's time zone, "HH:MM".
+const teamNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+
+function todoTimeFields(t = {}) {
+  return `<div class="todo-times">
+      <label>Start <input name="start" type="time" value="${esc(t.start || '')}"></label>
+      <label>End <input name="end" type="time" value="${esc(t.end || '')}"></label>
+    </div>`;
+}
+// Read the time fields; both or neither.
+function readTodoTimes(form) {
+  const start = form.elements.start.value;
+  const end = form.elements.end.value;
+  if (!start && !end) return { start: null, end: null };
+  if (!start || !end) throw new Error('Set both a start time and an end time (or leave both empty).');
+  if (end <= start) throw new Error('The end time must be after the start time.');
+  return { start, end };
+}
+
+function openTodoEdit(t, rerender) {
+  const { el, close } = openModal(
+    'Edit task',
+    `<form id="todo-edit">
+      <label>Task <input name="text" maxlength="200" required value="${esc(t.text)}"></label>
+      ${todoTimeFields(t)}
+      <p class="muted" style="font-size:13px;margin:0 0 12px">You'll get a phone notification at the end time if it isn't ticked off.</p>
+      <div class="error"></div>
+      <button class="btn block" type="submit">Save</button>
+    </form>`,
+  );
+  const form = el.querySelector('#todo-edit');
+  onSubmit(form, async (d) => {
+    const times = readTodoTimes(form);
+    await api(`/api/me/todos/${t.id}`, { method: 'PATCH', body: { text: d.text, ...times } });
+    close();
+    rerender();
+  });
+}
+
 async function renderTodos() {
   const { today, todos } = await api('/api/me/todos');
   setTitle('To-do list', prettyDay(today, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const now = teamNow();
   const done = todos.filter((t) => t.done).length;
   const pct = todos.length ? Math.round((done / todos.length) * 100) : 0;
   const open = todos.filter((t) => !t.done);
   const finished = todos.filter((t) => t.done);
-  const item = (t) => `<li class="todo ${t.done ? 'done' : ''}">
+  const when = (t) => {
+    if (!t.start) return '<span class="todo-when anytime">Any time</span>';
+    let state = '';
+    if (!t.done && t.end <= now) state = '<span class="pill declined">Overdue</span>';
+    else if (!t.done && t.start <= now) state = '<span class="pill active">Now</span>';
+    return `<span class="todo-when">${ICONS.clock} ${clock(t.start)} – ${clock(t.end)}</span>${state}`;
+  };
+  const item = (t) => `<li class="todo ${t.done ? 'done' : ''} ${!t.done && t.end && t.end <= now ? 'late' : ''}">
       <label class="todo-check"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done ? 'checked' : ''}><span></span></label>
-      <span class="todo-text" data-edit-todo="${esc(t.id)}" title="Tap to edit">${esc(t.text)}</span>
+      <div class="todo-main" data-edit-todo="${esc(t.id)}" title="Tap to edit"><span class="todo-text">${esc(t.text)}</span><div class="todo-meta">${when(t)}</div></div>
       <button type="button" class="icon-btn flat del" data-del-todo="${esc(t.id)}" aria-label="Delete">${ICONS.trash}</button>
     </li>`;
   app.innerHTML = `
@@ -2621,8 +2675,12 @@ async function renderTodos() {
         ${todos.length ? `<div class="inc-track todo-bar"><span style="width:${pct}%" class="${pct === 100 ? 'won' : ''}"></span></div>` : ''}
         ${pct === 100 && todos.length ? '<div class="todo-cheer">🎉 Everything done for today. Great work!</div>' : ''}
         <form id="todo-form" class="todo-add">
-          <input name="text" maxlength="200" autocomplete="off" required placeholder="Add a task, e.g. Send 20 DMs">
-          <button class="btn" type="submit">${ICONS.plus} Add</button>
+          <div class="todo-add-row">
+            <input name="text" maxlength="200" autocomplete="off" required placeholder="Add a task, e.g. Send 20 DMs">
+            <button class="btn" type="submit">${ICONS.plus} Add</button>
+          </div>
+          ${todoTimeFields()}
+          <p class="todo-hint">Set a start and end time and your phone will remind you at the end time if the task isn't ticked off.</p>
         </form>
         <div class="error" id="todo-error"></div>
         ${
@@ -2635,18 +2693,29 @@ async function renderTodos() {
   const form = app.querySelector('#todo-form');
   const input = form.elements.text;
   if (matchMedia('(hover: hover)').matches) input.focus();
+  // Picking a start time suggests an end time an hour later.
+  form.elements.start.addEventListener('change', () => {
+    const st = form.elements.start.value;
+    if (!st || form.elements.end.value) return;
+    const [h, m] = st.split(':').map(Number);
+    if (h < 23) form.elements.end.value = `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const err = app.querySelector('#todo-error');
+    err.textContent = '';
     const text = input.value.trim();
     if (!text) return;
-    form.querySelector('button').disabled = true;
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
     try {
-      await api('/api/me/todos', { method: 'POST', body: { text } });
+      const times = readTodoTimes(form);
+      await api('/api/me/todos', { method: 'POST', body: { text, ...times } });
       await renderTodos();
       app.querySelector('#todo-form [name=text]')?.focus();
-    } catch (err) {
-      app.querySelector('#todo-error').textContent = err.message;
-      form.querySelector('button').disabled = false;
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.disabled = false;
     }
   });
   app.querySelectorAll('[data-todo]').forEach((c) =>
@@ -2662,15 +2731,15 @@ async function renderTodos() {
       renderTodos();
     }),
   );
-  app.querySelectorAll('[data-edit-todo]').forEach((span) =>
-    span.addEventListener('click', async () => {
-      const t = todos.find((x) => x.id === span.dataset.editTodo);
-      const text = prompt('Edit task', t.text);
-      if (text === null || !text.trim() || text.trim() === t.text) return;
-      await api(`/api/me/todos/${t.id}`, { method: 'PATCH', body: { text } });
-      renderTodos();
-    }),
+  app.querySelectorAll('[data-edit-todo]').forEach((el) =>
+    el.addEventListener('click', () => openTodoEdit(todos.find((x) => x.id === el.dataset.editTodo), renderTodos)),
   );
+  // Keep "Now" / "Overdue" current while the page is open.
+  clearInterval(renderTodos.timer);
+  renderTodos.timer = setInterval(() => {
+    if (location.hash !== '#/todo') return clearInterval(renderTodos.timer);
+    if (!document.querySelector('.overlay') && document.activeElement?.closest?.('#todo-form') == null) renderTodos();
+  }, 60000);
 }
 
 // --- library ----------------------------------------------------------------

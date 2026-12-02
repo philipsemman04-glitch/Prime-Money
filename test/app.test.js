@@ -18,8 +18,8 @@ function scenario(name, fn) {
   }
 }
 
-async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob } = {}) {
-  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false } });
+async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob, clock } = {}) {
+  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false }, reminderGapMs: 0, ...(clock ? { clock } : {}) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -969,6 +969,53 @@ scenario("to-do list: each member's private list for today, cleared when the day
   r = await ada('/api/me/todos');
   assert.equal(r.body.todos.some((x) => x.text === 'Old task'), false);
   assert.equal(await store.getSetting(`todo:${adaId}:2020-01-01`), null);
+});
+
+scenario('to-do list: tasks can have a start and end time, and the phone is reminded once the end time passes', async (t, makeStore) => {
+  const pushes = [];
+  const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push({ endpoint: sub.endpoint, ...payload }); return { sent: true }; } };
+  let now = new Date('2026-12-02T08:00:00Z'); // 09:00 in Lagos
+  const { base, close } = await startServer(makeStore, { pusher, clock: () => now });
+  t.after(close);
+  const { ada } = await teamWithMember(base);
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  await ada('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/ada', keys } } });
+
+  assert.equal((await ada('/api/me/todos', { method: 'POST', body: { text: 'x', start: '10:00' } })).status, 400); // needs both
+  assert.equal((await ada('/api/me/todos', { method: 'POST', body: { text: 'x', start: '10:00', end: '09:30' } })).status, 400);
+  assert.equal((await ada('/api/me/todos', { method: 'POST', body: { text: 'x', start: '25:00', end: '26:00' } })).status, 400);
+  await ada('/api/me/todos', { method: 'POST', body: { text: 'Afternoon calls', start: '14:00', end: '15:00' } });
+  const { body: dms } = await ada('/api/me/todos', { method: 'POST', body: { text: 'Send 20 DMs', start: '09:00', end: '10:30' } });
+  const { body: done } = await ada('/api/me/todos', { method: 'POST', body: { text: 'Post on Instagram', start: '09:00', end: '09:45' } });
+  await ada('/api/me/todos', { method: 'POST', body: { text: 'Read 10 pages' } }); // any time
+  await ada(`/api/me/todos/${done.id}`, { method: 'PATCH', body: { done: true } });
+
+  let r = await ada('/api/me/todos');
+  assert.equal(r.body.now, '09:00');
+  assert.deepEqual(r.body.todos.map((x) => x.text), ['Send 20 DMs', 'Post on Instagram', 'Afternoon calls', 'Read 10 pages']); // by start time
+  assert.deepEqual([r.body.todos[0].start, r.body.todos[0].end], ['09:00', '10:30']);
+  assert.deepEqual([r.body.todos[3].start, r.body.todos[3].end], [null, null]);
+
+  // Nothing due yet.
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).sent, 0);
+  // 10:31: the DMs task is over and not ticked; the finished task gets nothing.
+  now = new Date('2026-12-02T09:31:00Z');
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).sent, 1);
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].title, "⏰ Time's up: Send 20 DMs");
+  assert.match(pushes[0].body, /10:30/);
+  // Only once.
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).sent, 0);
+  // Moving the end time later means a new reminder when that passes.
+  await ada(`/api/me/todos/${dms.id}`, { method: 'PATCH', body: { start: '09:00', end: '11:00' } });
+  now = new Date('2026-12-02T10:05:00Z');
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).sent, 1);
+  // Ticked off before the end: no reminder.
+  const afternoon = (await ada('/api/me/todos')).body.todos.find((x) => x.text === 'Afternoon calls');
+  await ada(`/api/me/todos/${afternoon.id}`, { method: 'PATCH', body: { done: true } });
+  now = new Date('2026-12-02T14:10:00Z');
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).sent, 0);
+  assert.equal(pushes.length, 2);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

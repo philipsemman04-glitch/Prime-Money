@@ -1,0 +1,18 @@
+# Every few minutes, ask the app to send phone reminders for to-do tasks whose
+# end time has passed. (Vercel's free plan only runs its own cron once a day.)
+name: To-do reminders
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send due reminders
+        run: curl -fsS --retry 2 --max-time 50 https://prime-money-rho.vercel.app/api/cron/todo-reminders

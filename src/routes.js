@@ -261,7 +261,7 @@ async function dashboardFor(store, userId, month) {
   };
 }
 
-function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob() } = {}) {
+function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date() } = {}) {
   if (!sessionSecret) throw new Error('sessionSecret is required');
   const app = express();
 
@@ -1362,30 +1362,47 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
   }
   const saveTodos = (userId, day, list) => store.setSetting(todoKey(userId, day), JSON.stringify(list));
   const cleanTodoText = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, 200) : '');
+  // Clock time now in the team time zone, "HH:MM".
+  const timeIn = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: TEAM_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  // Start and end times go together; both empty means "any time today".
+  function cleanTodoTimes(body, current = {}) {
+    const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+    const start = has('start') ? body.start || null : current.start ?? null;
+    const end = has('end') ? body.end || null : current.end ?? null;
+    if (!start && !end) return { start: null, end: null };
+    if (!start || !end) return { error: 'Set both a start time and an end time (or neither).' };
+    if (!isTime(start) || !isTime(end)) return { error: 'Pick the times again.' };
+    if (end <= start) return { error: 'The end time must be after the start time.' };
+    return { start, end };
+  }
+  const byStart = (a, b) => (a.start || '99') .localeCompare(b.start || '99');
 
   app.get('/api/me/todos', requireUser, async (req, res) => {
-    const today = dayIn();
+    const today = dayIn(clock());
     // Clear out yesterday's (and any older) lists.
     const old = (await store.listSettings(`todo:${req.user.id}:`)).filter((r) => r.key !== todoKey(req.user.id, today));
     for (const r of old) await store.deleteSetting(r.key).catch(() => {});
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ today, todos: await loadTodos(req.user.id, today) });
+    res.json({ today, now: timeIn(clock()), todos: (await loadTodos(req.user.id, today)).map((t) => ({ start: null, end: null, ...t })).sort(byStart) });
   });
 
   app.post('/api/me/todos', requireUser, async (req, res) => {
     const text = cleanTodoText(req.body?.text);
     if (!text) return res.status(400).json({ error: 'Write the task first.' });
-    const today = dayIn();
+    const today = dayIn(clock());
     const list = await loadTodos(req.user.id, today);
     if (list.length >= 50) return res.status(400).json({ error: 'That is 50 tasks already — finish some first!' });
-    const todo = { id: auth.randomToken().slice(0, 10), text, done: false };
+    const times = cleanTodoTimes(req.body);
+    if (times.error) return res.status(400).json({ error: times.error });
+    const todo = { id: auth.randomToken().slice(0, 10), text, done: false, start: times.start, end: times.end };
     list.push(todo);
     await saveTodos(req.user.id, today, list);
     res.status(201).json(todo);
   });
 
   app.patch('/api/me/todos/:id', requireUser, async (req, res) => {
-    const today = dayIn();
+    const today = dayIn(clock());
     const list = await loadTodos(req.user.id, today);
     const todo = list.find((t) => t.id === req.params.id);
     if (!todo) return res.status(404).json({ error: 'Task not found — the list may have cleared for a new day.' });
@@ -1395,12 +1412,66 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       todo.text = text;
     }
     if (req.body?.done !== undefined) todo.done = req.body.done === true;
+    if (req.body && ('start' in req.body || 'end' in req.body)) {
+      const times = cleanTodoTimes(req.body, todo);
+      if (times.error) return res.status(400).json({ error: times.error });
+      // A new end time means a new reminder.
+      if (times.end !== todo.end) delete todo.notified;
+      Object.assign(todo, times);
+    }
     await saveTodos(req.user.id, today, list);
     res.json(todo);
   });
 
+  // Phone reminder once a task's end time has passed and it isn't ticked off.
+  // Called every few minutes by a scheduler (see .github/workflows). It only
+  // ever sends reminders that are due, each one once, so it needs no secret.
+  let lastTodoRun = 0;
+  app.all('/api/cron/todo-reminders', async (req, res) => {
+    if (clock().getTime() - lastTodoRun < reminderGapMs) return res.json({ skipped: 'ran moments ago' });
+    lastTodoRun = clock().getTime();
+    const today = dayIn(clock());
+    const now = timeIn(clock());
+    const nowMin = Number(now.slice(0, 2)) * 60 + Number(now.slice(3));
+    let sent = 0;
+    for (const row of await store.listSettings('todo:')) {
+      const [, userId, day] = row.key.split(':');
+      if (day !== today) continue;
+      let list;
+      try {
+        list = JSON.parse(row.value || '[]');
+      } catch {
+        continue;
+      }
+      const due = list.filter((t) => {
+        if (t.done || t.notified || !t.end || t.end > now) return false;
+        const endMin = Number(t.end.slice(0, 2)) * 60 + Number(t.end.slice(3));
+        return nowMin - endMin <= 180; // don't send stale reminders after an outage
+      });
+      if (!due.length) continue;
+      // Re-read just before saving so a tick made meanwhile isn't lost.
+      const fresh = await loadTodos(userId, today);
+      const ids = new Set(due.map((t) => t.id));
+      const toSend = fresh.filter((t) => ids.has(t.id) && !t.done && !t.notified);
+      if (!toSend.length) continue;
+      for (const t of toSend) t.notified = true;
+      await saveTodos(userId, today, fresh);
+      for (const t of toSend) {
+        await pushTo([userId], {
+          title: `⏰ Time's up: ${t.text}`.slice(0, 120),
+          body: `This task was due to finish at ${t.end}. You should be done with it now — tick it off in your to-do list.`,
+          url: '/#/todo',
+          tag: `todo-${t.id}`,
+        });
+        sent++;
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ date: today, time: now, sent });
+  });
+
   app.delete('/api/me/todos/:id', requireUser, async (req, res) => {
-    const today = dayIn();
+    const today = dayIn(clock());
     const list = await loadTodos(req.user.id, today);
     const next = list.filter((t) => t.id !== req.params.id);
     if (next.length === list.length) return res.status(404).json({ error: 'Task not found.' });
