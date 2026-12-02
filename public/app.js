@@ -2131,20 +2131,17 @@ function renderAccount() {
     renderShell();
     renderAccount();
   };
-  app.querySelector('#photo-input').addEventListener('change', async (e) => {
+  app.querySelector('#photo-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
+    e.target.value = ''; // so picking the same photo again still opens the frame
     if (!file) return;
-    const btn = app.querySelector('#photo-btn');
-    btn.classList.add('busy');
-    btn.childNodes[1].textContent = ' Uploading…';
-    try {
-      const url = await uploadPicture(file, { folder: 'avatars', name: u.username, handleUploadUrl: '/api/me/avatar/upload', square: true, max: 400 });
-      await setAvatar(url);
-      toast('Profile picture saved');
-    } catch (err) {
-      toast(err.message);
-      renderAccount();
-    }
+    openPhotoCropper(file, {
+      onSaved: async (jpeg) => {
+        const url = await uploadPicture(jpeg, { folder: 'avatars', name: u.username, handleUploadUrl: '/api/me/avatar/upload', prepared: true });
+        await setAvatar(url);
+        toast('Profile picture saved');
+      },
+    });
   });
   app.querySelector('#photo-remove')?.addEventListener('click', async () => {
     if (!confirm('Remove your profile picture?')) return;
@@ -2834,8 +2831,8 @@ async function coverJpeg(file, { square = false, max = 900 } = {}) {
 function uploadCover(file, title) {
   return uploadPicture(file, { folder: 'covers', name: title, handleUploadUrl: '/api/admin/library/upload' });
 }
-async function uploadPicture(file, { folder, name, handleUploadUrl, square = false, max = 900 }) {
-  const [{ upload }, jpeg] = await Promise.all([loadBlobUpload(), coverJpeg(file, { square, max })]);
+async function uploadPicture(file, { folder, name, handleUploadUrl, square = false, max = 900, prepared = false }) {
+  const [{ upload }, jpeg] = await Promise.all([loadBlobUpload(), prepared ? file : coverJpeg(file, { square, max })]);
   const safe = String(name || 'picture').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'picture';
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 60000);
@@ -2855,6 +2852,137 @@ async function uploadPicture(file, { folder, name, handleUploadUrl, square = fal
   }
 }
 const coverHtml = (b) => (b.cover ? `<div class="book-cover has-img"><img src="${esc(b.cover)}" alt="" loading="lazy"></div>` : bookCover(b.title));
+
+// Position a photo inside a round frame (drag to move, pinch / slider / wheel
+// to zoom), then upload the framed part as the profile picture.
+async function openPhotoCropper(file, { onSaved }) {
+  if (!/^image\//.test(file.type || '')) return toast('Please choose a picture (JPG or PNG).');
+  const src = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+  } catch {
+    URL.revokeObjectURL(src);
+    return toast('Could not read that picture. Try a JPG or PNG.');
+  }
+  const { el, close } = openModal(
+    'Position your picture',
+    `<div class="crop">
+      <div class="crop-stage" id="crop-stage"><img src="${src}" alt="" draggable="false"><div class="crop-ring"></div></div>
+      <p class="muted crop-tip">Drag to move · pinch or use the slider to zoom</p>
+      <label class="crop-zoom"><span>−</span><input type="range" id="crop-zoom" min="1" max="4" step="0.01" value="1"><span>+</span></label>
+      <div class="error"></div>
+      <div class="crop-btns"><button type="button" class="btn soft" data-close>Cancel</button><button type="button" class="btn" id="crop-save">Save picture</button></div>
+    </div>`,
+    { sticky: true },
+  );
+  const stage = el.querySelector('#crop-stage');
+  const pic = stage.querySelector('img');
+  const slider = el.querySelector('#crop-zoom');
+  const S = () => stage.clientWidth; // frame size on screen
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  let zoom = 1;
+  let x = 0;
+  let y = 0; // image top-left inside the frame, in screen pixels
+  const base = () => S() / Math.min(iw, ih); // "cover" scale at zoom 1
+  const clamp = () => {
+    const k = base() * zoom;
+    x = Math.min(0, Math.max(S() - iw * k, x));
+    y = Math.min(0, Math.max(S() - ih * k, y));
+  };
+  const draw = () => {
+    clamp();
+    const k = base() * zoom;
+    pic.style.width = `${iw * k}px`;
+    pic.style.height = `${ih * k}px`;
+    pic.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  // Zoom keeping the point (cx, cy) of the frame still.
+  const zoomTo = (z, cx = S() / 2, cy = S() / 2) => {
+    z = Math.min(4, Math.max(1, z));
+    const r = z / zoom;
+    x = cx - (cx - x) * r;
+    y = cy - (cy - y) * r;
+    zoom = z;
+    slider.value = String(z);
+    draw();
+  };
+  // Start centred.
+  const k0 = base();
+  x = (S() - iw * k0) / 2;
+  y = (S() - ih * k0) / 2;
+  draw();
+
+  const pointers = new Map();
+  let pinch = null;
+  stage.addEventListener('pointerdown', (e) => {
+    stage.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom };
+    }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    const now = { x: e.clientX, y: e.clientY };
+    pointers.set(e.pointerId, now);
+    if (pointers.size === 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      const box = stage.getBoundingClientRect();
+      zoomTo((pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d, (a.x + b.x) / 2 - box.left, (a.y + b.y) / 2 - box.top);
+    } else if (pointers.size === 1) {
+      x += now.x - prev.x;
+      y += now.y - prev.y;
+      draw();
+    }
+  });
+  const up = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+  };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const box = stage.getBoundingClientRect();
+      zoomTo(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.clientX - box.left, e.clientY - box.top);
+    },
+    { passive: false },
+  );
+  slider.addEventListener('input', () => zoomTo(Number(slider.value)));
+
+  el.querySelector('#crop-save').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const err = el.querySelector('.error');
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      // Cut out exactly what's inside the frame, at 400 x 400.
+      const k = base() * zoom;
+      const c = document.createElement('canvas');
+      c.width = c.height = 400;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 400, 400);
+      ctx.drawImage(img, -x / k, -y / k, S() / k, S() / k, 0, 0, 400, 400);
+      const jpeg = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not save that picture.'))), 'image/jpeg', 0.88));
+      await onSaved(jpeg);
+      close();
+      URL.revokeObjectURL(src);
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.disabled = false;
+      btn.textContent = 'Save picture';
+    }
+  });
+}
 
 // The upload helper is only needed by the admin, so it loads on demand.
 function loadBlobUpload() {
