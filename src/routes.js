@@ -312,7 +312,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     try {
       const member = await store.getUser(request.userId);
       if (!member?.email || !notifier.enabled) return;
-      const teamName = (await store.getSetting('team_name')) || 'Team Prime';
+      const teamName = (await store.getSetting('team_name')) || 'Prime Team';
       const url = `${req.protocol}://${req.get('host')}/#/requests`;
       await notifier.send({ to: member.email, ...memberRequestEmail({ kind, request, member, teamName, url }) });
     } catch (err) {
@@ -456,7 +456,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
           }
         : {}),
       setupNeeded: !hasAdmin,
-      teamName: teamName || 'Team Prime',
+      teamName: teamName || 'Prime Team',
       baseCurrency: 'USD',
       rates: { NGN: rate },
       user: req.user ? publicUser(req.user) : null,
@@ -473,7 +473,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       return res.status(400).json({ error: 'Your name is required.' });
     }
 
-    await store.setSetting('team_name', (String(teamName ?? '').trim() || 'Team Prime').slice(0, 60));
+    await store.setSetting('team_name', (String(teamName ?? '').trim() || 'Prime Team').slice(0, 60));
     const admin = await store.createUser({
       displayName: displayName.trim().slice(0, 60),
       username: username.toLowerCase(),
@@ -526,7 +526,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
   app.get('/api/invite/:token', async (req, res) => {
     const user = await inviteUser(req.params.token);
     if (!user) return res.status(404).json(INVALID_INVITE);
-    res.json({ displayName: user.displayName, teamName: (await store.getSetting('team_name')) || 'Team Prime' });
+    res.json({ displayName: user.displayName, teamName: (await store.getSetting('team_name')) || 'Prime Team' });
   });
 
   app.post('/api/invite/:token', async (req, res) => {
@@ -779,7 +779,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
         url: '/#/goals',
       });
       const to = await store.getSetting('notify_email');
-      const teamName = (await store.getSetting('team_name')) || 'Team Prime';
+      const teamName = (await store.getSetting('team_name')) || 'Prime Team';
       await sendQuietly('Goals sent', {
         to,
         ...goalsSentEmail({ member: req.user, goals: created, monthLabel: monthName(month), teamName, url: appUrl(req, '#/goals') }),
@@ -879,7 +879,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const notifyEmail = req.user.role === 'admin' ? null : await store.getSetting('notify_email');
     if (notifyEmail && notifier.enabled) {
       try {
-        const teamName = (await store.getSetting('team_name')) || 'Team Prime';
+        const teamName = (await store.getSetting('team_name')) || 'Prime Team';
         const reviewUrl = `${req.protocol}://${req.get('host')}/#/requests`;
         await notifier.send({ to: notifyEmail, ...fundRequestEmail({ request, member: req.user, teamName, reviewUrl }) });
       } catch (err) {
@@ -1056,7 +1056,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       await pushTo([member.id], { title: `💬 ${by} commented on your ${monthName(month)} goals`, body: comment.slice(0, 180), url: '/#/goals', tag: `goal-comment-${month}` });
     }
     if (comment && member.email) {
-      const teamName = (await store.getSetting('team_name')) || 'Team Prime';
+      const teamName = (await store.getSetting('team_name')) || 'Prime Team';
       await sendQuietly('Goal comment', {
         to: member.email,
         ...goalCommentEmail({ member, comment, monthLabel: monthName(month), teamName, url: appUrl(req, '#/goals') }),
@@ -1086,7 +1086,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     let emailed = 0;
     for (const member of due.filter((u) => u.email && notifier.enabled)) {
       try {
-        await notifier.send({ to: member.email, ...scoutingReminderEmail({ member, minimum: min, teamName: teamName || 'Team Prime', url: appUrl(req, '#/scouting') }) });
+        await notifier.send({ to: member.email, ...scoutingReminderEmail({ member, minimum: min, teamName: teamName || 'Prime Team', url: appUrl(req, '#/scouting') }) });
         reached.add(member.id);
         emailed++;
       } catch (err) {
@@ -1602,7 +1602,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     try {
       await notifier.send({
         to,
-        subject: 'Team Prime: test notification',
+        subject: 'Prime Team: test notification',
         text: 'Email notifications are working. You will get an email like this whenever a team member requests funds.',
         html: '<p>Email notifications are working. You will get an email like this whenever a team member requests funds.</p>',
       });

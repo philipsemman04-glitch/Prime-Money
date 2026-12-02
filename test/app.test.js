@@ -296,7 +296,7 @@ scenario('the admin gets an email when a member requests funds', async (t, makeS
   const { base, close } = await startServer(makeStore, { notifier });
   t.after(close);
   const admin = client(base);
-  await admin('/api/setup', { method: 'POST', body: { teamName: 'Team Prime', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
+  await admin('/api/setup', { method: 'POST', body: { teamName: 'Prime Team', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
   const { body: inv } = await admin('/api/admin/members', { method: 'POST', body: { displayName: 'Ada Obi' } });
   const ada = client(base);
   await ada(`/api/invite/${inv.inviteToken}`, { method: 'POST', body: { username: 'ada', password: 'password123' } });
@@ -328,7 +328,7 @@ scenario('the admin gets an email when a member requests funds', async (t, makeS
 
   // Test email button.
   assert.equal((await admin('/api/admin/notify-email/test', { method: 'POST' })).status, 200);
-  assert.equal(sent.at(-1).subject, 'Team Prime: test notification');
+  assert.equal(sent.at(-1).subject, 'Prime Team: test notification');
 });
 
 scenario('the admin can request funds too', async (t, makeStore) => {
@@ -445,7 +445,7 @@ scenario('members get emails when their request is approved, paid or declined', 
   const { base, close } = await startServer(makeStore, { notifier });
   t.after(close);
   const admin = client(base);
-  await admin('/api/setup', { method: 'POST', body: { teamName: 'Team Prime', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
+  await admin('/api/setup', { method: 'POST', body: { teamName: 'Prime Team', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
   const { body: inv } = await admin('/api/admin/members', { method: 'POST', body: { displayName: 'Ada Obi' } });
   const ada = client(base);
 
@@ -512,7 +512,7 @@ const memberId = async (admin, username) =>
 
 async function teamWithMember(base) {
   const admin = client(base);
-  await admin('/api/setup', { method: 'POST', body: { teamName: 'Team Prime', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
+  await admin('/api/setup', { method: 'POST', body: { teamName: 'Prime Team', displayName: 'Boss', username: 'boss', password: 'supersecret' } });
   const { body: inv } = await admin('/api/admin/members', { method: 'POST', body: { displayName: 'Ada Obi' } });
   const ada = client(base);
   await ada(`/api/invite/${inv.inviteToken}`, { method: 'POST', body: { username: 'ada', password: 'password123', email: 'ada@example.com' } });
@@ -641,7 +641,7 @@ scenario('monthly goals: add (not edit/delete), tick off, carry over, admin sees
   assert.equal((await ada('/api/state')).body.goalComment, null);
   assert.equal((await ada(`/api/me/goals?month=${month}`)).body.commentBy, '');
   // Goal comments don't leak into team settings.
-  assert.equal((await ada('/api/state')).body.teamName, 'Team Prime');
+  assert.equal((await ada('/api/state')).body.teamName, 'Prime Team');
 });
 
 scenario('daily scouting minimum (40 DMs, 2 posts by default) is tracked and adjustable', async (t, makeStore) => {

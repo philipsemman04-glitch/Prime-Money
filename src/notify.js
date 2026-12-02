@@ -19,12 +19,12 @@ function createNotifier({ apiKey, gmailUser, gmailPassword, from, fetchImpl = fe
       enabled: true,
       canEmailAnyone: true,
       async send({ to, subject, html, text }) {
-        await mailer.sendMail({ from: from || `Team Prime <${gmailUser}>`, to, subject, html, text });
+        await mailer.sendMail({ from: from || `Prime Team <${gmailUser}>`, to, subject, html, text });
         return { sent: true };
       },
     };
   }
-  from = from || 'Team Prime <onboarding@resend.dev>';
+  from = from || 'Prime Team <onboarding@resend.dev>';
   return {
     enabled: Boolean(apiKey),
     canEmailAnyone: false,

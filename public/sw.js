@@ -11,7 +11,7 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Team Prime', {
+    self.registration.showNotification(data.title || 'Prime Team', {
       body: data.body || '',
       icon: '/icon-192.png',
       badge: '/badge.png',

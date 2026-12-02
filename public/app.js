@@ -316,7 +316,7 @@ function currencySwitch() {
 
 function renderShell() {
   const user = state.info?.user;
-  const teamName = state.info?.teamName || 'Team Prime';
+  const teamName = state.info?.teamName || 'Prime Team';
   document.getElementById('shell').hidden = !user;
   document.getElementById('public').hidden = Boolean(user);
   app = document.getElementById(user ? 'app' : 'public');
@@ -534,7 +534,7 @@ function authPage({ title, subtitle, body, foot = '' }) {
   return `
     <div class="auth">
       <section class="auth-brand">
-        <img class="auth-wordmark" src="/prime-wordmark-white.svg" alt="Prime">
+        <img class="auth-wordmark" src="/prime-wordmark-white.png" alt="Prime Team">
         <img class="hero-logo" src="/prime-square.png" alt="">
         <div>
           <h2>Your team's money, <span>in one place.</span></h2>
@@ -557,7 +557,7 @@ function renderSetup() {
     subtitle: "Create the admin account. You'll be able to see everyone's dashboard.",
     body: `
       <form id="f">
-        <label>Team name <input name="teamName" value="Team Prime" maxlength="60"></label>
+        <label>Team name <input name="teamName" value="Prime Team" maxlength="60"></label>
         <label>Your name <input name="displayName" required maxlength="60"></label>
         <label>Username <input name="username" required autocomplete="username"></label>
         <div class="row2">
@@ -2193,7 +2193,7 @@ async function fillPushPrompt() {
       <div class="announce-body"><div class="announce-top"><b>Get updates on your phone</b></div>
         ${
           status === 'install'
-            ? '<p>On iPhone, first add the app to your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Team Prime from there, then turn on notifications on the Account page.</p>'
+            ? '<p>On iPhone, first add the app to your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Prime Team from there, then turn on notifications on the Account page.</p>'
             : '<p>Approvals, payments, announcements and scouting reminders will pop up like a normal app notification.</p><button type="button" class="btn small" id="push-on" style="margin-top:10px">Turn on notifications</button>'
         }
       </div>
@@ -2227,7 +2227,7 @@ async function fillPushCard() {
     on: 'This device gets a notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening scouting reminder. Tap one to open the app.',
     off: 'Get a phone notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening scouting reminder.',
     blocked: 'Notifications are blocked for this site. Allow them in your phone or browser settings (site settings → Notifications), then come back here.',
-    install: 'On iPhone, notifications work once the app is on your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Team Prime from your Home Screen and sign in, then turn notifications on here.',
+    install: 'On iPhone, notifications work once the app is on your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Prime Team from your Home Screen and sign in, then turn notifications on here.',
     unsupported: "This browser can't show notifications. On Android use Chrome; on iPhone add the app to your Home Screen.",
     unavailable: "Phone notifications aren't set up on the server yet.",
   }[status];

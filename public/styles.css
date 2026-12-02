@@ -1,4 +1,4 @@
-/* Team Prime — light banking-app look in the team colours (navy, royal blue, gold). */
+/* Prime Team — light banking-app look in the team colours (navy, royal blue, gold). */
 :root {
   --bg: #eef1f6;
   --surface: #ffffff;
@@ -62,7 +62,7 @@ h2 { font-size: 17px; font-weight: 700; }
   background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; color: var(--text); }
-.brand-wordmark { display: block; height: 24px; width: auto; margin: 6px 0 4px 4px; }
+.brand-wordmark { display: block; height: 30px; width: auto; margin: 4px 0 2px 2px; }
 .side-label { padding: 14px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
 .nav { display: grid; gap: 4px; }
 .nav a {
@@ -496,7 +496,7 @@ textarea { resize: vertical; min-height: 80px; }
     radial-gradient(700px 400px at 90% 10%, rgba(242, 193, 78, 0.25), transparent 60%),
     linear-gradient(160deg, #13318a, var(--navy) 60%, #06122e);
 }
-.auth-brand .auth-wordmark { height: 30px; width: auto; align-self: flex-start; }
+.auth-brand .auth-wordmark { height: 40px; width: auto; align-self: flex-start; }
 .auth-brand h2 { font-size: 40px; line-height: 1.1; font-weight: 800; max-width: 420px; }
 .auth-brand h2 span { color: var(--gold-bright); }
 .auth-brand p { color: rgba(255, 255, 255, 0.7); max-width: 400px; }
@@ -574,41 +574,30 @@ textarea { resize: vertical; min-height: 80px; }
 .goal-comment .gc-actions { margin-top: 12px; }
 
 /* ---------- opening animation ---------- */
-#intro { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: radial-gradient(120% 90% at 50% 45%, #0d2fa8 0%, #071a6b 55%, #030a33 100%); color: #fff; cursor: pointer; transition: opacity 0.45s ease, transform 0.45s ease; }
+#intro { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: radial-gradient(120% 90% at 50% 45%, #1a2160 0%, #0e1338 55%, #070a1e 100%); color: #fff; cursor: pointer; transition: opacity 0.45s ease, transform 0.45s ease; }
 #intro.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
 .intro-stage { display: grid; justify-items: center; width: 100%; }
-.intro-mark { width: min(78vw, 420px); height: auto; overflow: visible; }
-/* 1. The P rolls in from the left and lands in the middle. */
-.intro-mark .il-p { transform-box: fill-box; transform-origin: center; animation: intro-roll 0.85s cubic-bezier(0.25, 0.9, 0.3, 1.05) 0.1s both; }
-/* 2. The word slides left into place while R-I-M-E come out from behind the P. */
-.intro-mark .intro-shift { transform: translateX(203px); animation: intro-shift 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.95s forwards; }
-.intro-mark .il { transform: translateX(-70px); animation: intro-out 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
-.intro-mark .il-r { animation-delay: 0.95s; }
-.intro-mark .il-i { animation-delay: 1s; }
-.intro-mark .il-m { animation-delay: 1.05s; }
-.intro-mark .il-e { animation-delay: 1.1s; }
-/* 3. The gold M glows once everything has landed. */
-.intro-mark .il-m path { animation: intro-glow 0.9s ease-out 1.6s both; }
-/* 4. "Welcome back, <name>" fades up. */
+.intro-mark { width: min(84vw, 460px); height: auto; overflow: visible; }
+/* 1. The mark assembles in the middle: the light L from the left, the blue L from the right, then the two gold squares drop in. */
+.intro-mark .intro-shift { transform: translateX(577px); animation: intro-shift 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) 1s forwards; }
+.intro-mark .ip { transform-box: fill-box; transform-origin: center; }
+.intro-mark .ip-l1 { animation: intro-from-left 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.05) 0.1s both; }
+.intro-mark .ip-l2 { animation: intro-from-right 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.05) 0.25s both; }
+.intro-mark .ip-d1 { animation: intro-pop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 0.6s both; }
+.intro-mark .ip-d2 { animation: intro-drop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) 0.75s both; }
+/* 2. The mark slides left while "Prime Team" comes out of it. */
+/* 3. "Welcome back, <name>" fades up. */
 .intro-greet { margin-top: 30px; text-align: center; opacity: 0; transform: translateY(12px); transition: opacity 0.45s ease, transform 0.45s ease; min-height: 64px; }
 .intro-greet span { display: block; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.72); }
-.intro-greet b { display: block; margin-top: 4px; font-size: clamp(26px, 7vw, 34px); font-weight: 800; color: var(--gold-bright, #f2c14e); }
+.intro-greet b { display: block; margin-top: 4px; font-size: clamp(26px, 7vw, 34px); font-weight: 800; color: #e0a21b; }
 #intro.greet .intro-greet { opacity: 1; transform: none; }
-@keyframes intro-roll {
-  0% { transform: translateX(-560px) rotate(-540deg) scale(0.55); opacity: 0; }
-  15% { opacity: 1; }
-  75% { transform: translateX(12px) rotate(10deg) scale(1.03); }
-  100% { transform: none; opacity: 1; }
-}
 @keyframes intro-shift { to { transform: translateX(0); } }
-@keyframes intro-out { to { transform: translateX(0); } }
-@keyframes intro-glow {
-  0% { filter: brightness(1); }
-  35% { filter: brightness(1.45) drop-shadow(0 0 10px rgba(255, 210, 110, 0.9)); }
-  100% { filter: brightness(1); }
-}
+@keyframes intro-from-left { from { transform: translateX(-420px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes intro-from-right { from { transform: translateX(420px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes intro-pop { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes intro-drop { from { transform: translateY(-260px) rotate(-90deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .intro-mark .il-p, .intro-mark .intro-shift, .intro-mark .il, .intro-mark .il-m path { animation: none; transform: none; }
+  .intro-mark .intro-shift, .intro-mark .ip { animation: none; transform: none; }
 }
 
 /* ---------- pop-up sheet (scouting form) ---------- */

@@ -15,7 +15,7 @@ test('notifier posts to Resend with the API key, and is disabled without one', a
   assert.equal(calls[0].opts.headers.Authorization, 'Bearer re_test');
   const body = JSON.parse(calls[0].opts.body);
   assert.deepEqual(body.to, ['boss@example.com']);
-  assert.equal(body.from, 'Team Prime <onboarding@resend.dev>');
+  assert.equal(body.from, 'Prime Team <onboarding@resend.dev>');
 
   const failing = createNotifier({ apiKey: 're_test', fetchImpl: async () => ({ ok: false, status: 403, text: async () => 'domain not verified' }) });
   await assert.rejects(failing.send({ to: 'a@b.co', subject: 's', text: 't' }), /403: domain not verified/);
@@ -32,7 +32,7 @@ test('Gmail transport sends to any address with the Gmail account as sender', as
   assert.equal(n.enabled, true);
   assert.equal(n.canEmailAnyone, true);
   await n.send({ to: 'member@example.com', subject: 'Hi', text: 't' });
-  assert.equal(mails[0].from, 'Team Prime <team@gmail.com>');
+  assert.equal(mails[0].from, 'Prime Team <team@gmail.com>');
   assert.equal(mails[0].to, 'member@example.com');
   assert.equal(createNotifier({ apiKey: 're_x' }).canEmailAnyone, false);
 });
