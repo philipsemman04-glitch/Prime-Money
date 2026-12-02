@@ -119,6 +119,7 @@ const ICONS = {
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 14),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 13),
+  image: svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),
   todo: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>'),
   trophy: svg('<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/>'),
   menu: svg('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'),
@@ -2753,6 +2754,52 @@ function bookCover(title) {
   return `<div class="book-cover" style="background:linear-gradient(150deg,${a},${b})"><span>${esc(initials)}</span>${ICONS.book}</div>`;
 }
 
+// Shrink a photo to a book-cover size JPEG before uploading (phone photos are big).
+async function coverJpeg(file) {
+  if (!/^image\//.test(file.type || '')) throw new Error('Please choose a picture (JPG or PNG).');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that picture.'))), 'image/jpeg', 0.85));
+  } catch (err) {
+    throw new Error(err.message?.includes('picture') ? err.message : 'Could not read that picture. Try a JPG or PNG.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+// Upload a cover picture; returns its URL.
+async function uploadCover(file, title) {
+  const [{ upload }, jpeg] = await Promise.all([loadBlobUpload(), coverJpeg(file)]);
+  const safe = String(title || 'cover').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'cover';
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 60000);
+  try {
+    const result = await upload(`covers/${safe}.jpg`, jpeg, {
+      access: 'public',
+      handleUploadUrl: '/api/admin/library/upload',
+      headers: { 'X-Requested-With': 'prime-money' },
+      contentType: 'image/jpeg',
+      abortSignal: stop.signal,
+    });
+    return result.url;
+  } catch (err) {
+    throw new Error(stop.signal.aborted ? 'The picture upload timed out. Check your connection and try again.' : `Picture upload failed: ${err.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const coverHtml = (b) => (b.cover ? `<div class="book-cover has-img"><img src="${esc(b.cover)}" alt="" loading="lazy"></div>` : bookCover(b.title));
+
 // The upload helper is only needed by the admin, so it loads on demand.
 function loadBlobUpload() {
   if (window.PrimeBlob) return Promise.resolve(window.PrimeBlob);
@@ -2853,6 +2900,7 @@ async function renderLibrary(tab = 'team') {
                  <details class="lib-link"><summary>Or add a link instead (e.g. Google Drive)</summary><input name="link" type="url" placeholder="https://..." style="margin-top:8px"></details>`
               : `<label>Link to the PDF <input name="link" type="url" placeholder="https://..." required></label>`
           }
+          ${uploads ? `<label class="cover-pick"><span class="cover-preview" id="cover-preview">${ICONS.image}</span><span><b>Book picture (optional)</b><small id="cover-label">Add the cover so the team can recognise it</small></span><input name="coverFile" type="file" accept="image/*"></label>` : ''}
           <div class="upload-progress" hidden><div class="inc-track"><span></span></div><small></small></div>
           <div class="error"></div>
           <button class="btn navy" type="submit" id="book-submit">${ICONS.book} Add to the library</button>
@@ -2870,13 +2918,18 @@ async function renderLibrary(tab = 'team') {
           ? `<div class="book-grid">${books
               .map(
                 (b) => `<div class="book" data-search="${esc(`${b.title} ${b.author}`.toLowerCase())}">
-                ${bookCover(b.title)}
+                ${coverHtml(b)}
                 <div class="book-info"><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}
                   <small>${[b.pages ? `${b.pages} pages` : '', b.isFile ? `PDF${b.size ? ' · ' + fileSize(b.size) : ''}` : 'Link'].filter(Boolean).join(' · ')}</small>
                   ${b.description ? `<p>${esc(b.description)}</p>` : ''}</div>
                 <div class="book-actions">
                   <a class="btn small" href="${esc(b.downloadUrl)}" target="_blank" rel="noopener" ${b.isFile ? 'download' : ''}>${ICONS.download} ${b.isFile ? 'Download' : 'Open'}</a>
                   <button type="button" class="btn soft small" data-read-it="${esc(b.id)}">I read it</button>
+                  ${
+                    isAdmin && uploads
+                      ? `<label class="btn soft small cover-btn">${ICONS.image} ${b.cover ? 'Change picture' : 'Add picture'}<input type="file" accept="image/*" data-cover-book="${esc(b.id)}" hidden></label>${b.cover ? `<button type="button" class="link-btn" data-uncover="${esc(b.id)}">Remove picture</button>` : ''}`
+                      : ''
+                  }
                   ${isAdmin ? `<button type="button" class="icon-btn flat del" data-del-book="${esc(b.id)}" aria-label="Remove">${ICONS.trash}</button>` : ''}
                 </div>
               </div>`,
@@ -2896,6 +2949,33 @@ async function renderLibrary(tab = 'team') {
       openReadingForm({ title: b.title, author: b.author, pages: b.pages || '' }, () => (location.hash = '#/library/mine'));
     }),
   );
+  app.querySelectorAll('[data-cover-book]').forEach((input) =>
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      const b = books.find((x) => x.id === input.dataset.coverBook);
+      const label = input.closest('.cover-btn');
+      label.classList.add('busy');
+      label.firstChild.nextSibling.textContent = ' Uploading…';
+      try {
+        const cover = await uploadCover(file, b.title);
+        await api(`/api/admin/library/${b.id}/cover`, { method: 'PUT', body: { cover } });
+        toast('Book picture saved');
+        renderLibrary('team');
+      } catch (err) {
+        toast(err.message);
+        renderLibrary('team');
+      }
+    }),
+  );
+  app.querySelectorAll('[data-uncover]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      if (!confirm('Remove this book picture?')) return;
+      await api(`/api/admin/library/${btn.dataset.uncover}/cover`, { method: 'PUT', body: { cover: null } });
+      toast('Picture removed');
+      renderLibrary('team');
+    }),
+  );
   app.querySelectorAll('[data-del-book]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       if (!confirm('Remove this book from the team library? The PDF is deleted too.')) return;
@@ -2913,8 +2993,23 @@ async function renderLibrary(tab = 'team') {
     app.querySelector('#file-label').innerHTML = f ? `<b>${esc(f.name)}</b> · ${fileSize(f.size)}` : '<b>Choose the PDF</b> or drop it here';
     if (f && !form.elements.title.value) form.elements.title.value = f.name.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
   });
+  const coverInput = form.elements.coverFile;
+  coverInput?.addEventListener('change', () => {
+    const f = coverInput.files[0];
+    const box = app.querySelector('#cover-preview');
+    if (box.dataset.url) URL.revokeObjectURL(box.dataset.url);
+    if (f) {
+      box.dataset.url = URL.createObjectURL(f);
+      box.innerHTML = `<img src="${box.dataset.url}" alt="">`;
+      app.querySelector('#cover-label').textContent = f.name;
+    } else {
+      box.innerHTML = ICONS.image;
+      app.querySelector('#cover-label').textContent = 'Add the cover so the team can recognise it';
+    }
+  });
   onSubmit(form, async (d) => {
     const file = fileInput?.files[0];
+    const coverFile = coverInput?.files[0];
     let fileInfo = { url: (d.link || '').trim() };
     if (file) {
       if (file.type && file.type !== 'application/pdf') throw new Error('Please choose a PDF file.');
@@ -2970,7 +3065,14 @@ async function renderLibrary(tab = 'team') {
     } else if (!fileInfo.url) {
       throw new Error(uploads ? 'Choose the PDF, or add a link.' : 'Add the link to the PDF.');
     }
-    await api('/api/admin/library', { method: 'POST', body: { title: d.title, author: d.author, pages: d.pages, description: d.description, ...fileInfo } });
+    let cover = null;
+    if (coverFile) {
+      const bar = form.querySelector('.upload-progress');
+      bar.hidden = false;
+      bar.querySelector('small').textContent = 'Uploading the picture…';
+      cover = await uploadCover(coverFile, d.title);
+    }
+    await api('/api/admin/library', { method: 'POST', body: { title: d.title, author: d.author, pages: d.pages, description: d.description, ...fileInfo, cover } });
     toast('Book added — the team has been notified 📚');
     renderLibrary('team');
   });

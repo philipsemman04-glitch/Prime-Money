@@ -1024,7 +1024,7 @@ scenario('library: the admin shares PDFs everyone can download; each member keep
     enabled: true,
     async handleUpload({ body, onBeforeGenerateToken }) {
       const opts = await onBeforeGenerateToken(body.payload.pathname, null, true);
-      assert.deepEqual(opts.allowedContentTypes, ['application/pdf']);
+      assert.deepEqual(opts.allowedContentTypes, body.payload.pathname.startsWith('covers/') ? ['image/jpeg', 'image/png', 'image/webp'] : ['application/pdf']);
       return { type: 'blob.generate-client-token', clientToken: 'client-token' };
     },
     async del(url) { deleted.push(url); },
@@ -1048,6 +1048,26 @@ scenario('library: the admin shares PDFs everyone can download; each member keep
   const { body: book } = await admin('/api/admin/library', { method: 'POST', body: { title: 'Rich Dad Poor Dad', author: 'Robert Kiyosaki', pages: '336', url: fileUrl, downloadUrl: `${fileUrl}?download=1`, size: 2400000 } });
   assert.deepEqual([book.title, book.author, book.pages, book.isFile, book.downloadUrl], ['Rich Dad Poor Dad', 'Robert Kiyosaki', 336, true, `${fileUrl}?download=1`]);
   await admin('/api/admin/library', { method: 'POST', body: { title: 'The Psychology of Money', author: 'Morgan Housel', url: 'https://drive.google.com/file/d/abc/view' } });
+
+  // Book pictures: uploaded images, added with the book or later.
+  assert.equal((await admin('/api/admin/library/upload', { method: 'POST', body: { type: 'blob.generate-client-token', payload: { pathname: 'covers/rich-dad.jpg', clientPayload: null, multipart: false } } })).body.clientToken, 'client-token');
+  const coverA = 'https://abc123.public.blob.vercel-storage.com/covers/rich-dad-Ab1.jpg';
+  const coverB = 'https://abc123.public.blob.vercel-storage.com/covers/rich-dad-Cd2.jpg';
+  assert.equal(book.cover, null);
+  assert.equal((await admin(`/api/admin/library/${book.id}/cover`, { method: 'PUT', body: { cover: 'https://evil.example/x.jpg' } })).status, 400);
+  assert.equal((await ada(`/api/admin/library/${book.id}/cover`, { method: 'PUT', body: { cover: coverA } })).status, 403);
+  assert.equal((await admin(`/api/admin/library/${book.id}/cover`, { method: 'PUT', body: { cover: coverA } })).body.cover, coverA);
+  assert.equal((await ada('/api/library')).body.books.find((b) => b.id === book.id).cover, coverA);
+  await admin(`/api/admin/library/${book.id}/cover`, { method: 'PUT', body: { cover: coverB } }); // changing deletes the old picture
+  assert.ok(deleted.includes(coverA));
+  const coverC = 'https://abc123.public.blob.vercel-storage.com/covers/atomic-Ef3.jpg';
+  const { body: withCover } = await admin('/api/admin/library', { method: 'POST', body: { title: 'Atomic Habits', url: 'https://example.com/atomic.pdf', cover: coverC } });
+  assert.equal(withCover.cover, coverC);
+  await admin(`/api/admin/library/${withCover.id}`, { method: 'DELETE' }); // deleting the book deletes its picture
+  assert.ok(deleted.includes(coverC));
+  await admin(`/api/admin/library/${book.id}/cover`, { method: 'PUT', body: { cover: null } });
+  assert.equal((await ada('/api/library')).body.books.find((b) => b.id === book.id).cover, null);
+  assert.ok(deleted.includes(coverB));
 
   // Everyone signed in sees the team library.
   const lib = (await ada('/api/library')).body;
@@ -1075,7 +1095,7 @@ scenario('library: the admin shares PDFs everyone can download; each member keep
 
   // Removing a book also removes its file.
   assert.equal((await admin(`/api/admin/library/${book.id}`, { method: 'DELETE' })).status, 200);
-  assert.deepEqual(deleted, [fileUrl]);
+  assert.equal(deleted.at(-1), fileUrl); // the PDF goes too
   assert.equal((await ada('/api/library')).body.books.length, 1);
   assert.equal((await admin('/api/admin/library/nope', { method: 'DELETE' })).status, 404);
 });

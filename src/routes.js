@@ -1483,11 +1483,16 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
   // Team library: PDFs everyone can download (the admin adds them).
   // My library: each member's private list of books they've read.
 
-  const publicBook = (b) => ({ id: b.id, title: b.title, author: b.author, pages: b.pages, description: b.description, url: b.url, downloadUrl: b.downloadUrl || b.url, size: b.size, addedAt: b.addedAt, isFile: isBlobUrl(b.url) });
+  const publicBook = (b, cover = null) => ({ id: b.id, title: b.title, author: b.author, pages: b.pages, description: b.description, url: b.url, downloadUrl: b.downloadUrl || b.url, size: b.size, addedAt: b.addedAt, isFile: isBlobUrl(b.url), cover });
+  // Book cover pictures are uploaded files; each is a setting "book_cover:<book id>".
+  const coverKey = (bookId) => `book_cover:${bookId}`;
+  async function coverMap() {
+    return new Map((await store.listSettings('book_cover:')).map((r) => [r.key.slice('book_cover:'.length), r.value]));
+  }
 
   app.get('/api/library', requireUser, async (req, res) => {
-    const books = await store.listLibrary();
-    res.json({ books: books.sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)) || a.title.localeCompare(b.title)).map(publicBook), uploads: blob.enabled && req.user.role === 'admin' });
+    const [books, covers] = await Promise.all([store.listLibrary(), coverMap()]);
+    res.json({ books: books.sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)) || a.title.localeCompare(b.title)).map((b) => publicBook(b, covers.get(b.id) || null)), uploads: blob.enabled && req.user.role === 'admin' });
   });
 
   // Gives the admin's browser permission to upload one PDF straight to storage.
@@ -1497,11 +1502,11 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       const result = await blob.handleUpload({
         body: req.body,
         request: req,
-        onBeforeGenerateToken: async () => ({
-          allowedContentTypes: ['application/pdf'],
-          maximumSizeInBytes: 200 * 1024 * 1024,
-          addRandomSuffix: true,
-        }),
+        // Book files are PDFs; "covers/..." uploads are cover pictures.
+        onBeforeGenerateToken: async (pathname) =>
+          String(pathname).startsWith('covers/')
+            ? { allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'], maximumSizeInBytes: 10 * 1024 * 1024, addRandomSuffix: true }
+            : { allowedContentTypes: ['application/pdf'], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true },
       });
       res.json(result);
     } catch (err) {
@@ -1523,16 +1528,37 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     if (pages !== null && (!Number.isInteger(pages) || pages <= 0 || pages > 20000)) return res.status(400).json({ error: 'Pages must be a whole number.' });
     const downloadUrl = isBlobUrl(url) && isBlobUrl(req.body?.downloadUrl) ? req.body.downloadUrl : null;
     const size = Number.isFinite(Number(req.body?.size)) && Number(req.body?.size) > 0 ? Math.round(Number(req.body.size)) : null;
+    const cover = req.body?.cover ? String(req.body.cover) : null;
+    if (cover && !isBlobUrl(cover)) return res.status(400).json({ error: 'Upload the cover picture again.' });
     const book = await store.createLibraryBook({ title, author, description, pages, url, downloadUrl, size });
+    if (cover) await store.setSetting(coverKey(book.id), cover);
     const everyone = (await store.listUsers()).filter((u) => u.role !== 'admin' && u.status === 'active').map((u) => u.id);
     await pushTo(everyone, { title: '📚 New book in the library', body: `${title}${author ? ` by ${author}` : ''}`, url: '/#/library', tag: `book-${book.id}` });
-    res.status(201).json(publicBook(book));
+    res.status(201).json(publicBook(book, cover));
+  });
+
+  // Add, change or remove a book's cover picture.
+  app.put('/api/admin/library/:id/cover', requireUser, requireAdmin, async (req, res) => {
+    const book = await store.getLibraryBook(req.params.id);
+    if (!book) return res.status(404).json({ error: 'Book not found.' });
+    const cover = req.body?.cover ? String(req.body.cover) : null;
+    if (cover && !isBlobUrl(cover)) return res.status(400).json({ error: 'Upload the cover picture again.' });
+    const old = await store.getSetting(coverKey(book.id));
+    if (cover) await store.setSetting(coverKey(book.id), cover);
+    else await store.deleteSetting(coverKey(book.id));
+    if (old && old !== cover && isBlobUrl(old) && blob.enabled) await blob.del(old).catch((err) => console.error('Could not delete cover:', err.message));
+    res.json(publicBook(book, cover));
   });
 
   app.delete('/api/admin/library/:id', requireUser, requireAdmin, async (req, res) => {
     const book = await store.getLibraryBook(req.params.id);
     if (!book) return res.status(404).json({ error: 'Book not found.' });
     if (isBlobUrl(book.url) && blob.enabled) await blob.del(book.url).catch((err) => console.error('Could not delete file:', err.message));
+    const cover = await store.getSetting(coverKey(book.id));
+    if (cover) {
+      if (isBlobUrl(cover) && blob.enabled) await blob.del(cover).catch((err) => console.error('Could not delete cover:', err.message));
+      await store.deleteSetting(coverKey(book.id));
+    }
     await store.deleteLibraryBook(book.id);
     res.json({ ok: true });
   });

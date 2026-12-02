@@ -677,7 +677,7 @@ textarea { resize: vertical; min-height: 80px; }
 .book-info span { font-size: 13px; color: var(--text); }
 .book-info small { font-size: 12px; color: var(--muted); font-weight: 600; }
 .book-info p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
-.book-actions { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.book-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .book-actions .del { margin-left: auto; }
 .count-pill { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 7px; margin-left: 6px; border-radius: 99px; background: var(--gold-soft); color: #8a6212; font-size: 12px; vertical-align: middle; }
 .lib-search { max-width: 260px; }
@@ -764,3 +764,16 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .todo-check input:checked + span::after { content: ''; width: 7px; height: 12px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
 .todo-check input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .todo-sub { margin: 16px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+
+/* ---------- book pictures ---------- */
+.book-cover.has-img { overflow: hidden; background: #e9edf5; }
+.book-cover.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-pick { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px dashed #c9d2e3; border-radius: 14px; cursor: pointer; margin-bottom: 12px; }
+.cover-pick input { display: none; }
+.cover-pick > span:last-of-type { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cover-pick b { font-size: 14px; color: var(--navy); }
+.cover-pick small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cover-preview { flex: none; width: 46px; height: 64px; border-radius: 6px 9px 9px 6px; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.cover-preview img { width: 100%; height: 100%; object-fit: cover; }
+.cover-btn { cursor: pointer; }
+.cover-btn.busy { opacity: 0.6; pointer-events: none; }
