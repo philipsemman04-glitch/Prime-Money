@@ -118,6 +118,7 @@ const ICONS = {
   book: svg('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 14),
+  todo: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>'),
   trophy: svg('<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/>'),
   menu: svg('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'),
   megaphone: svg('<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'),
@@ -333,6 +334,7 @@ function renderShell() {
   links.push(['#/requests', 'Requests', ICONS.send, isAdmin ? pending : 0]);
   links.push(['#/scouting', 'Scouting', ICONS.scout]);
   links.push(['#/goals', 'Goals', ICONS.target]);
+  links.push(['#/todo', 'To-do list', ICONS.todo]);
   links.push(['#/incentives', 'Incentives', ICONS.trophy]);
   links.push(['#/library', 'Library', ICONS.book]);
   links.push(['#/account', 'Account', ICONS.user]);
@@ -499,6 +501,7 @@ function route() {
   if (scoutMember && user.role === 'admin') return renderMemberScouting(scoutMember[1]);
   if (hash === '#/scouting') return user.role === 'admin' ? renderScoutingBoard() : renderMyScouting();
   if (hash === '#/goals') return user.role === 'admin' ? renderGoalsBoard() : renderMyGoals();
+  if (hash === '#/todo') return renderTodos();
   if (hash === '#/library' || hash === '#/library/mine') return renderLibrary(hash === '#/library/mine' ? 'mine' : 'team');
   if (hash === '#/incentives') return user.role === 'admin' ? renderIncentivesAdmin() : renderMyIncentives();
   if (hash === '#/account') return renderAccount();
@@ -2592,6 +2595,82 @@ function openAwardForm(inc, userId, name) {
     toast(`Awarded — ${first} has been notified`);
     renderIncentivesAdmin();
   });
+}
+
+// --- to-do list --------------------------------------------------------------
+
+async function renderTodos() {
+  const { today, todos } = await api('/api/me/todos');
+  setTitle('To-do list', prettyDay(today, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const done = todos.filter((t) => t.done).length;
+  const pct = todos.length ? Math.round((done / todos.length) * 100) : 0;
+  const open = todos.filter((t) => !t.done);
+  const finished = todos.filter((t) => t.done);
+  const item = (t) => `<li class="todo ${t.done ? 'done' : ''}">
+      <label class="todo-check"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done ? 'checked' : ''}><span></span></label>
+      <span class="todo-text" data-edit-todo="${esc(t.id)}" title="Tap to edit">${esc(t.text)}</span>
+      <button type="button" class="icon-btn flat del" data-del-todo="${esc(t.id)}" aria-label="Delete">${ICONS.trash}</button>
+    </li>`;
+  app.innerHTML = `
+    <div class="grid">
+      <div class="s12"><section class="card todo-card">
+        <div class="todo-head">
+          <div><h2>Today's tasks</h2><p class="muted lock-note">${ICONS.lock} Private to you · clears at midnight for a fresh start</p></div>
+          ${todos.length ? `<div class="todo-score"><b>${done}/${todos.length}</b><small>done</small></div>` : ''}
+        </div>
+        ${todos.length ? `<div class="inc-track todo-bar"><span style="width:${pct}%" class="${pct === 100 ? 'won' : ''}"></span></div>` : ''}
+        ${pct === 100 && todos.length ? '<div class="todo-cheer">🎉 Everything done for today. Great work!</div>' : ''}
+        <form id="todo-form" class="todo-add">
+          <input name="text" maxlength="200" autocomplete="off" required placeholder="Add a task, e.g. Send 20 DMs">
+          <button class="btn" type="submit">${ICONS.plus} Add</button>
+        </form>
+        <div class="error" id="todo-error"></div>
+        ${
+          todos.length
+            ? `<ul class="todo-list">${open.map(item).join('')}</ul>${finished.length ? `<div class="todo-sub">Done</div><ul class="todo-list">${finished.map(item).join('')}</ul>` : ''}`
+            : `<div class="empty">${ICONS.todo}Nothing on today's list yet. What do you want to get done?</div>`
+        }
+      </section></div>
+    </div>`;
+  const form = app.querySelector('#todo-form');
+  const input = form.elements.text;
+  if (matchMedia('(hover: hover)').matches) input.focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    form.querySelector('button').disabled = true;
+    try {
+      await api('/api/me/todos', { method: 'POST', body: { text } });
+      await renderTodos();
+      app.querySelector('#todo-form [name=text]')?.focus();
+    } catch (err) {
+      app.querySelector('#todo-error').textContent = err.message;
+      form.querySelector('button').disabled = false;
+    }
+  });
+  app.querySelectorAll('[data-todo]').forEach((c) =>
+    c.addEventListener('change', async () => {
+      c.closest('.todo').classList.toggle('done', c.checked);
+      await api(`/api/me/todos/${c.dataset.todo}`, { method: 'PATCH', body: { done: c.checked } });
+      renderTodos();
+    }),
+  );
+  app.querySelectorAll('[data-del-todo]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      await api(`/api/me/todos/${b.dataset.delTodo}`, { method: 'DELETE' });
+      renderTodos();
+    }),
+  );
+  app.querySelectorAll('[data-edit-todo]').forEach((span) =>
+    span.addEventListener('click', async () => {
+      const t = todos.find((x) => x.id === span.dataset.editTodo);
+      const text = prompt('Edit task', t.text);
+      if (text === null || !text.trim() || text.trim() === t.text) return;
+      await api(`/api/me/todos/${t.id}`, { method: 'PATCH', body: { text } });
+      renderTodos();
+    }),
+  );
 }
 
 // --- library ----------------------------------------------------------------

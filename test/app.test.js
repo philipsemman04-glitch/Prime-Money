@@ -940,6 +940,37 @@ scenario('incentives that repeat: awarded every time or every week, with cash to
   assert.deepEqual(adminView.winners, [{ name: 'Ada', count: 7 }].map((w) => ({ ...w, name: adminView.winners[0].name })));
 });
 
+scenario("to-do list: each member's private list for today, cleared when the day changes", async (t, makeStore) => {
+  let store;
+  const { base, close } = await startServer(() => (store = makeStore()));
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const adaId = await memberId(admin, 'ada');
+
+  assert.equal((await ada('/api/me/todos', { method: 'POST', body: { text: '   ' } })).status, 400);
+  const { body: a } = await ada('/api/me/todos', { method: 'POST', body: { text: 'Send 20 DMs' } });
+  const { body: b } = await ada('/api/me/todos', { method: 'POST', body: { text: 'Post on Instagram' } });
+  await admin('/api/me/todos', { method: 'POST', body: { text: 'Pay salaries' } });
+  assert.equal((await ada(`/api/me/todos/${a.id}`, { method: 'PATCH', body: { done: true } })).status, 200);
+  await ada(`/api/me/todos/${b.id}`, { method: 'PATCH', body: { text: 'Post twice on Instagram' } });
+
+  let r = await ada('/api/me/todos');
+  assert.equal(r.body.today, teamDay());
+  assert.deepEqual(r.body.todos.map((x) => [x.text, x.done]), [['Send 20 DMs', true], ['Post twice on Instagram', false]]);
+  // Private: the admin only sees their own list and can't touch Ada's tasks.
+  assert.deepEqual((await admin('/api/me/todos')).body.todos.map((x) => x.text), ['Pay salaries']);
+  assert.equal((await admin(`/api/me/todos/${a.id}`, { method: 'DELETE' })).status, 404);
+
+  assert.equal((await ada(`/api/me/todos/${b.id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await ada('/api/me/todos')).body.todos.length, 1);
+
+  // A list from an earlier day is not shown and gets removed.
+  await store.setSetting(`todo:${adaId}:2020-01-01`, JSON.stringify([{ id: 'old', text: 'Old task', done: false }]));
+  r = await ada('/api/me/todos');
+  assert.equal(r.body.todos.some((x) => x.text === 'Old task'), false);
+  assert.equal(await store.getSetting(`todo:${adaId}:2020-01-01`), null);
+});
+
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {
   const deleted = [];
   const blob = {

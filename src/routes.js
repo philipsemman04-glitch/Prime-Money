@@ -1347,6 +1347,67 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     res.json({ ok: true });
   });
 
+  // --- to-do list ----------------------------------------------------------
+  // Each member's private list for today, one setting "todo:<member id>:<day>".
+  // A new day (team time zone) starts with an empty list; older days are removed.
+
+  const todoKey = (userId, day) => `todo:${userId}:${day}`;
+  async function loadTodos(userId, day) {
+    try {
+      const list = JSON.parse((await store.getSetting(todoKey(userId, day))) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  const saveTodos = (userId, day, list) => store.setSetting(todoKey(userId, day), JSON.stringify(list));
+  const cleanTodoText = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, 200) : '');
+
+  app.get('/api/me/todos', requireUser, async (req, res) => {
+    const today = dayIn();
+    // Clear out yesterday's (and any older) lists.
+    const old = (await store.listSettings(`todo:${req.user.id}:`)).filter((r) => r.key !== todoKey(req.user.id, today));
+    for (const r of old) await store.deleteSetting(r.key).catch(() => {});
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ today, todos: await loadTodos(req.user.id, today) });
+  });
+
+  app.post('/api/me/todos', requireUser, async (req, res) => {
+    const text = cleanTodoText(req.body?.text);
+    if (!text) return res.status(400).json({ error: 'Write the task first.' });
+    const today = dayIn();
+    const list = await loadTodos(req.user.id, today);
+    if (list.length >= 50) return res.status(400).json({ error: 'That is 50 tasks already — finish some first!' });
+    const todo = { id: auth.randomToken().slice(0, 10), text, done: false };
+    list.push(todo);
+    await saveTodos(req.user.id, today, list);
+    res.status(201).json(todo);
+  });
+
+  app.patch('/api/me/todos/:id', requireUser, async (req, res) => {
+    const today = dayIn();
+    const list = await loadTodos(req.user.id, today);
+    const todo = list.find((t) => t.id === req.params.id);
+    if (!todo) return res.status(404).json({ error: 'Task not found — the list may have cleared for a new day.' });
+    if (req.body?.text !== undefined) {
+      const text = cleanTodoText(req.body.text);
+      if (!text) return res.status(400).json({ error: 'Write the task first.' });
+      todo.text = text;
+    }
+    if (req.body?.done !== undefined) todo.done = req.body.done === true;
+    await saveTodos(req.user.id, today, list);
+    res.json(todo);
+  });
+
+  app.delete('/api/me/todos/:id', requireUser, async (req, res) => {
+    const today = dayIn();
+    const list = await loadTodos(req.user.id, today);
+    const next = list.filter((t) => t.id !== req.params.id);
+    if (next.length === list.length) return res.status(404).json({ error: 'Task not found.' });
+    await saveTodos(req.user.id, today, next);
+    res.json({ ok: true });
+  });
+
   // --- library ------------------------------------------------------------
   // Team library: PDFs everyone can download (the admin adds them).
   // My library: each member's private list of books they've read.

@@ -725,3 +725,28 @@ textarea { resize: vertical; min-height: 80px; }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 label.check input { width: 18px; height: 18px; margin: 0; }
 label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; }
+
+/* ---------- to-do list ---------- */
+.todo-card { max-width: 760px; }
+.todo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.todo-head h2 { margin: 0; }
+.todo-head .lock-note { margin: 4px 0 0; font-size: 13px; }
+.todo-score { text-align: right; line-height: 1.1; }
+.todo-score b { display: block; font-size: 24px; color: var(--navy); }
+.todo-score small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.todo-bar { margin-bottom: 14px; }
+.todo-cheer { padding: 10px 12px; border-radius: 12px; background: #e7f7ee; color: #12754a; font-weight: 700; font-size: 14px; margin-bottom: 14px; }
+.todo-add { display: flex; gap: 8px; }
+.todo-add input { flex: 1; min-width: 0; }
+.todo-add .btn { white-space: nowrap; }
+.todo-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.todo { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; cursor: text; }
+.todo.done .todo-text { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.todo-check { position: relative; display: inline-flex; margin: 0; cursor: pointer; }
+.todo-check input { position: absolute; opacity: 0; width: 26px; height: 26px; margin: 0; cursor: pointer; }
+.todo-check span { width: 26px; height: 26px; border-radius: 8px; border: 2px solid #b9c3d6; background: #fff; display: grid; place-items: center; transition: background 0.15s, border-color 0.15s; }
+.todo-check input:checked + span { background: var(--income, #12a150); border-color: var(--income, #12a150); }
+.todo-check input:checked + span::after { content: ''; width: 7px; height: 12px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.todo-check input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.todo-sub { margin: 16px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
