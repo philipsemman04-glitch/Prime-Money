@@ -1093,7 +1093,8 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
 
   const mine = (await ada('/api/podcasts')).body;
   assert.equal(mine.today, today);
-  assert.deepEqual(mine.days.map((d) => [d.date, d.items.length]), [[today, 1], [teamDay(-1), 2]]);
+  assert.deepEqual(mine.days.map((d) => [d.date, d.items.length]), [[today, 1]]); // only today's, never other days
+  assert.deepEqual((await admin('/api/podcasts')).body.days.map((d) => [d.date, d.items.length]), [[today, 1], [teamDay(-1), 2]]);
   assert.equal(mine.days[0].items[0].note, 'Watch from 12:00');
   assert.equal(mine.upcoming, undefined);
   const adminView = (await admin('/api/podcasts')).body;
@@ -1114,7 +1115,8 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
   const id = mine.days[0].items[0].id;
   assert.equal((await ada(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 403);
   assert.equal((await admin(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 200);
-  assert.deepEqual((await ada('/api/podcasts')).body.days.map((d) => d.date), [teamDay(-1)]);
+  assert.deepEqual((await ada('/api/podcasts')).body.days, []);
+  assert.deepEqual((await admin('/api/podcasts')).body.days.map((d) => d.date), [teamDay(-1)]);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

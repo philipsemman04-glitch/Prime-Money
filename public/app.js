@@ -2844,7 +2844,7 @@ async function renderPodcasts() {
       }
       ${
         past.length
-          ? `<div class="s12"><h2 class="inc-h">Earlier podcasts</h2>${past
+          ? `<div class="s12"><h2 class="inc-h">Earlier podcasts <span class="sub" style="font-size:13px;font-weight:600;color:var(--muted)">· only you can see these</span></h2>${past
               .map((d) => `<div class="pod-day"><div class="pod-date">${dayHead(d.date)}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: isAdmin })).join('')}</div></div>`)
               .join('')}</div>`
           : ''

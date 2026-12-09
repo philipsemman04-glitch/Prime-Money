@@ -1471,7 +1471,8 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const days = [];
     for (const r of rows) {
       const date = r.key.slice('podcast:'.length);
-      if (!isDay(date) || date > today) continue; // future days stay hidden until then
+      // Members only ever get today's podcast; the admin also sees earlier days.
+      if (!isDay(date) || date > today || (req.user.role !== 'admin' && date !== today)) continue;
       let items = [];
       try {
         items = JSON.parse(r.value || '[]');
