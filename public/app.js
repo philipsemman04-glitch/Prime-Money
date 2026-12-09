@@ -701,11 +701,13 @@ function walletCard(pots, { holder, canRequest }) {
         <div class="wallet-who">${avatar(holder, 'sm')}<span>${esc(first)}</span></div>
         <button type="button" class="wallet-eye" id="toggle-hide-w" aria-label="${state.hide ? 'Show' : 'Hide'} amounts">${state.hide ? ICONS.eye : ICONS.eyeOff}</button>
       </div>
+      <div class="wallet-main">
       <div class="wallet-cap">Total balance</div>
       <div class="wallet-big ${total < 0 ? 'neg' : ''}">${moneyParts(total)}</div>
       <div class="wallet-acts">
         ${canRequest ? `<a class="wallet-btn on" href="#/requests/new">${ICONS.send} Request</a>` : ''}
         <button type="button" class="wallet-btn" data-open-cards>${ICONS.card || ''} My pots</button>
+      </div>
       </div>
       <button type="button" class="wallet-spend" data-open-cards>
         <span><small>Spent this month</small><b>${money(spent)}</b></span>
@@ -970,8 +972,8 @@ async function renderDashboard() {
     ${!isAdmin && unreadGoalComment() ? goalCommentBox(unreadGoalComment(), { banner: true }) : ''}
     <div id="push-prompt"></div>
     <div class="grid">
-      <div class="s5">${walletCard(pots, { holder: u, canRequest: true })}</div>
-      <div class="s7">${balanceCard({
+      <div class="s12">${walletCard(pots, { holder: u, canRequest: true })}</div>
+      <div class="s12">${balanceCard({
         title: 'My account',
         summary,
         actions: isAdmin
@@ -1252,8 +1254,8 @@ async function renderMemberView(id) {
   app.innerHTML = `
     <a class="link-btn" href="#/team">${ICONS.left} Back to team</a>
     <div class="grid">
-      <div class="s5">${walletCard(pots, { holder: m, canRequest: false })}</div>
-      <div class="s7">${balanceCard({
+      <div class="s12">${walletCard(pots, { holder: m, canRequest: false })}</div>
+      <div class="s12">${balanceCard({
         title: `${m.displayName.split(' ')[0]}'s account`,
         summary,
         actions: `<div class="btn-stack"><button type="button" class="btn block" id="add-income">${ICONS.plus} Add income</button><button type="button" class="btn soft block" id="add-spend">Record spending</button></div>`,

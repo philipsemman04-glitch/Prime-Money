@@ -937,3 +937,15 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .pdetail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .pdetail-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .pdetail-list small { display: block; color: var(--muted); font-size: 12px; }
+/* Wide screens: the wallet runs the full width; spending sits beside the balance. */
+@media (min-width: 900px) {
+  .wallet { display: grid; grid-template-columns: 1fr minmax(260px, 340px); grid-template-rows: auto 1fr; column-gap: 28px; min-height: 260px; padding: 26px 30px 24px; }
+  .wallet-top { grid-column: 1 / -1; }
+  .wallet-main { grid-column: 1; }
+  .wallet-big { font-size: 54px; }
+  .wallet-acts { margin-bottom: 0; }
+  .wallet-spend { grid-column: 2; grid-row: 2; align-self: end; width: 100%; margin-right: 0; }
+  .wallet { padding-right: 104px; }
+  .wallet-top { padding-right: 0; }
+  .wallet-peek { top: 50%; transform: translateY(-50%); height: 170px; }
+}
