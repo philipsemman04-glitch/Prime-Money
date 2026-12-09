@@ -100,6 +100,13 @@ const publicScouting = (e) => ({
   optimised: Boolean(e.optimised),
   orders: e.orders ?? '',
   podcasts: e.podcasts,
+  screenshots: e.screenshots ?? [],
+  upworkProposals: e.upworkProposals ?? 0,
+  upworkNotes: e.upworkNotes ?? '',
+  fiverrOffers: e.fiverrOffers ?? 0,
+  fiverrNotes: e.fiverrNotes ?? '',
+  watchedPodcast: e.watchedPodcast ?? null,
+  podcastLesson: e.podcastLesson ?? '',
 });
 const publicGoal = (g) => ({ id: g.id, text: g.text, month: g.month, done: g.done, doneAt: g.doneAt, createdAt: g.createdAt });
 
@@ -403,9 +410,17 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const today = dayIn();
     const entries = (await store.listScouting({ userId, from: addDays(today, -62) })).sort((a, b) => b.date.localeCompare(a.date));
     const min = await scoutingMinimum();
+    // The podcast posted for today and yesterday (the days that can be logged),
+    // so the checklist can ask whether they watched it.
+    const podcastOn = {};
+    for (const d of [today, addDays(today, -1)]) {
+      const list = await loadPodcasts(d);
+      if (list.length) podcastOn[d] = list.map((x) => ({ title: x.title, channel: x.channel }));
+    }
     return {
       today,
       minimum: min,
+      podcastOn,
       entries: entries.map((e) => ({ ...publicScouting(e), metMinimum: metMinimum(e, min) })),
       ...scoutingSummary(entries, today, min),
     };
@@ -712,6 +727,24 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : null;
   };
 
+  // Gives the member's browser permission to upload one screenshot straight to storage.
+  app.post('/api/me/scouting/upload', requireUser, async (req, res) => {
+    if (!blob.enabled) return res.status(503).json({ error: 'File storage is not set up yet.' });
+    try {
+      const result = await blob.handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async (pathname) => {
+          if (!String(pathname).startsWith('scouting/')) throw new Error('Only screenshots can be uploaded here.');
+          return { allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'], maximumSizeInBytes: 8 * 1024 * 1024, addRandomSuffix: true };
+        },
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message || 'Upload could not start.' });
+    }
+  });
+
   app.put('/api/me/scouting/:date', requireUser, async (req, res) => {
     const date = req.params.date;
     const today = dayIn();
@@ -741,8 +774,34 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       if (!lesson || lesson.length > 1500) return res.status(400).json({ error: `Write what you learnt from "${title}".` });
       podcasts.push({ title, speaker, lesson });
     }
+    // Screenshots of the messages sent (uploaded pictures).
+    const shots = Array.isArray(req.body?.screenshots) ? req.body.screenshots.map(String) : [];
+    if (shots.length > 10) return res.status(400).json({ error: 'Up to 10 screenshots per day.' });
+    if (shots.some((u) => !isBlobUrl(u) || !new URL(u).pathname.startsWith('/scouting/'))) return res.status(400).json({ error: 'Upload the screenshots again.' });
+    if (blob.enabled && !shots.length) return res.status(400).json({ error: 'Attach at least one screenshot of the messages you sent.' });
+    // Upwork and Fiverr activity.
+    const upworkProposals = count(req.body?.upworkProposals ?? 0);
+    const fiverrOffers = count(req.body?.fiverrOffers ?? 0);
+    if (upworkProposals === null || fiverrOffers === null) return res.status(400).json({ error: 'Upwork proposals and Fiverr offers must be whole numbers.' });
+    const upworkNotes = String(req.body?.upworkNotes ?? '').trim();
+    const fiverrNotes = String(req.body?.fiverrNotes ?? '').trim();
+    if (upworkNotes.length > 300 || fiverrNotes.length > 300) return res.status(400).json({ error: 'Keep the Upwork and Fiverr notes under 300 characters.' });
+    // Did they watch the day's podcast? Asked whenever one was posted for that day.
+    const dayPodcasts = await loadPodcasts(date);
+    const watchedPodcast = req.body?.watchedPodcast === 'yes' || req.body?.watchedPodcast === 'no' ? req.body.watchedPodcast : null;
+    if (dayPodcasts.length && !watchedPodcast) return res.status(400).json({ error: "Say whether you watched the day's podcast." });
+    const podcastLesson = watchedPodcast === 'yes' ? String(req.body?.podcastLesson ?? '').trim() : '';
+    if (podcastLesson.length > 1000) return res.status(400).json({ error: 'Keep what you learned under 1000 characters.' });
+
     const [before] = await store.listScouting({ userId: req.user.id, from: date, to: date });
-    await store.saveScouting({ userId: req.user.id, memberName: req.user.displayName, date, dms, posts, engagements, responses, optimised, orders, podcasts });
+    await store.saveScouting({
+      userId: req.user.id, memberName: req.user.displayName, date, dms, posts, engagements, responses, optimised, orders, podcasts,
+      screenshots: shots, upworkProposals, upworkNotes, fiverrOffers, fiverrNotes, watchedPodcast, podcastLesson,
+    });
+    // Old screenshots that were taken off the day are deleted from storage.
+    for (const old of before?.screenshots || []) {
+      if (!shots.includes(old) && isBlobUrl(old) && blob.enabled) await blob.del(old).catch(() => {});
+    }
     const result = await scoutingFor(req.user.id);
     if (req.user.role !== 'admin') await checkIncentives(req.user.id);
 
@@ -754,6 +813,10 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       const verb = date !== today ? "fixed yesterday's scouting" : before ? 'updated their scouting' : 'logged their scouting';
       const parts = [`${dms} messages`, `${engagements} comments`, `${posts} posts`, `${responses} responses`];
       if (podcasts.length) parts.push(`${podcasts.length} podcast${podcasts.length > 1 ? 's' : ''}`);
+      if (upworkProposals) parts.push(`Upwork ${upworkProposals}`);
+      if (fiverrOffers) parts.push(`Fiverr ${fiverrOffers}`);
+      if (watchedPodcast) parts.push(watchedPodcast === 'yes' ? 'watched the podcast 🎧' : "didn't watch the podcast");
+      if (shots.length) parts.push(`${shots.length} screenshot${shots.length > 1 ? 's' : ''}`);
       if (optimised) parts.push('optimised ✓');
       if (orders) parts.push(`orders: ${orders.slice(0, 40)}`);
       await pushTo(await adminIds(), {
@@ -1487,7 +1550,17 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
           .sort((a, b) => a.date.localeCompare(b.date))
       : undefined;
     const rotation = await podcastRotation();
-    res.json({ today, days: days.slice(0, 60), upcoming, rotation, speaker: speakerFor(today, rotation) });
+    // For the admin: who has said they watched today's podcast.
+    let watched;
+    if (req.user.role === 'admin') {
+      const [users, entries] = await Promise.all([store.listUsers(), store.listScouting({ from: today, to: today })]);
+      const byUser = new Map(entries.map((e) => [e.userId, e]));
+      watched = users
+        .filter((u) => u.role !== 'admin' && u.status === 'active')
+        .map((u) => ({ id: u.id, name: u.displayName, answer: byUser.get(u.id)?.watchedPodcast ?? null, lesson: byUser.get(u.id)?.podcastLesson ?? '' }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+    res.json({ today, days: days.slice(0, 60), upcoming, rotation, speaker: speakerFor(today, rotation), watched });
   });
 
   app.post('/api/admin/podcasts', requireUser, requireAdmin, async (req, res) => {

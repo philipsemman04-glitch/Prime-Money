@@ -35,13 +35,26 @@ function notFound() {
 }
 
 class FakeNotion {
-  constructor(ids, { pageSize = 2 } = {}) {
-    this.schemaFor = { [ids.membersId]: SCHEMAS.members, [ids.transactionsId]: SCHEMAS.transactions, [ids.settingsId]: SCHEMAS.settings, [ids.requestsId]: SCHEMAS.requests, [ids.scoutingId]: SCHEMAS.scouting, [ids.goalsId]: SCHEMAS.goals, [ids.devicesId]: SCHEMAS.devices, [ids.libraryId]: SCHEMAS.library, [ids.readingId]: SCHEMAS.reading };
+  constructor(ids, { pageSize = 2, denySchemaChanges = false } = {}) {
+    this.denySchemaChanges = denySchemaChanges;
+    // Each fake has its own copy of the schemas, since columns can be added.
+    this.schemaFor = Object.fromEntries(Object.entries({ [ids.membersId]: SCHEMAS.members, [ids.transactionsId]: SCHEMAS.transactions, [ids.settingsId]: SCHEMAS.settings, [ids.requestsId]: SCHEMAS.requests, [ids.scoutingId]: SCHEMAS.scouting, [ids.goalsId]: SCHEMAS.goals, [ids.devicesId]: SCHEMAS.devices, [ids.libraryId]: SCHEMAS.library, [ids.readingId]: SCHEMAS.reading }).map(([k, v]) => [k, { ...v }]));
     this.pageSize = pageSize; // small, to exercise pagination
     this.pages = new Map();
     this.calls = 0;
 
-    this.dataSources = { query: (args) => this.query(args) };
+    this.dataSources = {
+      query: (args) => this.query(args),
+      // Adding columns, as the real API does.
+      update: async ({ data_source_id, properties }) => {
+        this.calls++;
+        const schema = this.schemaFor[data_source_id];
+        if (!schema) throw notFound();
+        if (this.denySchemaChanges) throw Object.assign(new Error('Insufficient permissions'), { code: 'restricted_resource' });
+        for (const [name, def] of Object.entries(properties)) schema[name] = Object.keys(def)[0];
+        return { object: 'data_source', id: data_source_id };
+      },
+    };
     this.uploads = new Map();
     this.fileUploads = {
       create: async ({ mode, filename, content_type }) => {

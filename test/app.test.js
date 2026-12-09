@@ -9,6 +9,8 @@ const IDS = { membersId: 'ds-members', transactionsId: 'ds-transactions', settin
 const STORES = {
   memory: () => new MemoryStore(),
   notion: () => new NotionStore({ ...IDS, client: createFakeNotionClient(IDS) }),
+  // A Notion connection that may not add columns: the checklist extras still work.
+  'notion-no-columns': () => new NotionStore({ ...IDS, client: createFakeNotionClient(IDS, { denySchemaChanges: true }) }),
 };
 
 // Every scenario runs against both storage backends.
@@ -1117,6 +1119,59 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
   assert.equal((await admin(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 200);
   assert.deepEqual((await ada('/api/podcasts')).body.days, []);
   assert.deepEqual((await admin('/api/podcasts')).body.days.map((d) => d.date), [teamDay(-1)]);
+});
+
+scenario('scouting checklist: screenshots, Upwork and Fiverr, and whether they watched the day\'s podcast', async (t, makeStore) => {
+  const deleted = [];
+  const blob = {
+    enabled: true,
+    async handleUpload({ body, onBeforeGenerateToken }) {
+      const opts = await onBeforeGenerateToken(body.payload.pathname, null, false);
+      assert.deepEqual(opts.allowedContentTypes, ['image/jpeg', 'image/png', 'image/webp']);
+      return { type: 'blob.generate-client-token', clientToken: 'client-token' };
+    },
+    async del(url) { deleted.push(url); },
+  };
+  const pushes = [];
+  const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push(payload); return { sent: true }; } };
+  const { base, close } = await startServer(makeStore, { blob, pusher, fetchVideoInfo: async () => ({ title: 'Closing secrets', channel: 'Dan Lok' }) });
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  await admin('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/boss', keys } } });
+  const today = teamDay();
+  const token = (pathname) => ({ type: 'blob.generate-client-token', payload: { pathname, clientPayload: null, multipart: false } });
+  assert.equal((await ada('/api/me/scouting/upload', { method: 'POST', body: token(`scouting/${today}-1.jpg`) })).body.clientToken, 'client-token');
+  assert.equal((await ada('/api/me/scouting/upload', { method: 'POST', body: token('avatars/x.jpg') })).status, 400);
+
+  const shot1 = 'https://abc123.public.blob.vercel-storage.com/scouting/day-1-a.jpg';
+  const shot2 = 'https://abc123.public.blob.vercel-storage.com/scouting/day-2-b.jpg';
+  const base_ = { dms: 30, posts: 2, engagements: 20, responses: 3 };
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: base_ })).status, 400); // a screenshot is needed
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: ['https://evil.example/x.jpg'] } })).status, 400);
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: [shot1], upworkProposals: -1 } })).status, 400);
+
+  let r = await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: [shot1, shot2], upworkProposals: 4, upworkNotes: '1 interview', fiverrOffers: 2, fiverrNotes: 'new gig' } });
+  assert.equal(r.status, 200);
+  let e = r.body.entries.find((x) => x.date === today);
+  assert.deepEqual([e.screenshots, e.upworkProposals, e.upworkNotes, e.fiverrOffers, e.fiverrNotes, e.watchedPodcast], [[shot1, shot2], 4, '1 interview', 2, 'new gig', null]);
+  assert.ok(pushes.some((p) => p.body.includes('Upwork 4') && p.body.includes('Fiverr 2') && p.body.includes('2 screenshots')));
+
+  // Once today's podcast is up, the checklist asks whether they watched it.
+  await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://youtu.be/dQw4w9WgXcQ' } });
+  assert.deepEqual((await ada('/api/me/scouting')).body.podcastOn[today], [{ title: 'Closing secrets', channel: 'Dan Lok' }]);
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: [shot2] } })).status, 400);
+  r = await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: [shot2], watchedPodcast: 'yes', podcastLesson: 'Ask, then be quiet.' } });
+  e = r.body.entries.find((x) => x.date === today);
+  assert.deepEqual([e.watchedPodcast, e.podcastLesson, e.upworkProposals], ['yes', 'Ask, then be quiet.', 0]);
+  assert.deepEqual(deleted, [shot1]); // the screenshot taken off is deleted
+
+  // The admin sees who watched, and the details on the member's scouting.
+  const pods = (await admin('/api/podcasts')).body;
+  assert.deepEqual(pods.watched.map((w) => [w.name, w.answer, w.lesson]), [['Ada Obi', 'yes', 'Ask, then be quiet.']]);
+  const adaId = await memberId(admin, 'ada');
+  const board = (await admin(`/api/admin/members/${adaId}/scouting`)).body;
+  assert.deepEqual(board.entries.find((x) => x.date === today).screenshots, [shot2]);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

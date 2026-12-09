@@ -101,13 +101,50 @@ function toRequest(page) {
   };
 }
 
+// Extra checklist columns (screenshots, Upwork, Fiverr, podcast question).
+// The app adds them to the Scouting table itself the first time it saves.
+const SCOUT_EXTRA_COLUMNS = {
+  Screenshots: { rich_text: {} },
+  'Upwork proposals': { number: {} },
+  'Upwork notes': { rich_text: {} },
+  'Fiverr offers': { number: {} },
+  'Fiverr notes': { rich_text: {} },
+  'Watched podcast': { select: { options: [{ name: 'Yes', color: 'green' }, { name: 'No', color: 'red' }] } },
+  'Podcast lesson': { rich_text: {} },
+};
+const EMPTY_EXTRAS = { screenshots: [], upworkProposals: 0, upworkNotes: '', fiverrOffers: 0, fiverrNotes: '', watchedPodcast: null, podcastLesson: '' };
+
 function toScouting(page) {
   const p = page.properties;
   let podcasts = [];
+  let extras = { ...EMPTY_EXTRAS };
   try {
-    podcasts = JSON.parse(readText(p['Podcasts data']) || '[]');
+    const data = JSON.parse(readText(p['Podcasts data']) || '[]');
+    // Without the extra columns, the extras ride along in "Podcasts data".
+    if (Array.isArray(data)) podcasts = data;
+    else {
+      podcasts = data.podcasts || [];
+      extras = { ...extras, ...(data.extras || {}) };
+    }
   } catch {}
+  if (p['Screenshots']) {
+    let screenshots = [];
+    try {
+      screenshots = JSON.parse(readText(p['Screenshots']) || '[]');
+    } catch {}
+    const watched = readSelect(p['Watched podcast']);
+    extras = {
+      screenshots: Array.isArray(screenshots) ? screenshots : [],
+      upworkProposals: readNumber(p['Upwork proposals']) ?? 0,
+      upworkNotes: readText(p['Upwork notes']) ?? '',
+      fiverrOffers: readNumber(p['Fiverr offers']) ?? 0,
+      fiverrNotes: readText(p['Fiverr notes']) ?? '',
+      watchedPodcast: watched === 'Yes' ? 'yes' : watched === 'No' ? 'no' : null,
+      podcastLesson: readText(p['Podcast lesson']) ?? '',
+    };
+  }
   return {
+    ...extras,
     id: page.id,
     userId: p['Member']?.relation?.[0]?.id ?? null,
     date: readDate(p['Date']),
@@ -122,8 +159,21 @@ function toScouting(page) {
   };
 }
 
-function scoutingProperties(e) {
+function scoutingProperties(e, withExtraColumns) {
+  const extras = Object.fromEntries(Object.keys(EMPTY_EXTRAS).map((k) => [k, e[k] ?? EMPTY_EXTRAS[k]]));
+  const columns = withExtraColumns
+    ? {
+        Screenshots: { rich_text: text(JSON.stringify(extras.screenshots)) },
+        'Upwork proposals': { number: extras.upworkProposals },
+        'Upwork notes': { rich_text: text(extras.upworkNotes) },
+        'Fiverr offers': { number: extras.fiverrOffers },
+        'Fiverr notes': { rich_text: text(extras.fiverrNotes) },
+        'Watched podcast': { select: extras.watchedPodcast ? { name: extras.watchedPodcast === 'yes' ? 'Yes' : 'No' } : null },
+        'Podcast lesson': { rich_text: text(extras.podcastLesson) },
+      }
+    : {};
   return {
+    ...columns,
     Entry: { title: text(`${e.memberName ?? 'Member'} · ${e.date}`) },
     Member: { relation: [{ id: e.userId }] },
     Date: date(e.date),
@@ -136,7 +186,7 @@ function scoutingProperties(e) {
     'Podcast notes': {
       rich_text: text(e.podcasts.map((x) => `${x.title}${x.speaker ? ` (${x.speaker})` : ''}: ${x.lesson}`).join('\n')),
     },
-    'Podcasts data': { rich_text: text(JSON.stringify(e.podcasts)) },
+    'Podcasts data': { rich_text: text(JSON.stringify(withExtraColumns ? e.podcasts : { podcasts: e.podcasts, extras })) },
   };
 }
 
@@ -583,15 +633,30 @@ class NotionStore {
     return pages.map(toScouting);
   }
 
+  // Adds the extra checklist columns to the Scouting table (once per run).
+  async scoutingColumnsReady() {
+    if (this.scoutColumns === undefined) {
+      try {
+        await this.notion.dataSources.update({ data_source_id: this.ids.scouting, properties: SCOUT_EXTRA_COLUMNS });
+        this.scoutColumns = true;
+      } catch (err) {
+        console.error('Could not add checklist columns to the Scouting table:', err.message);
+        this.scoutColumns = false;
+      }
+    }
+    return this.scoutColumns;
+  }
+
   async saveScouting(entry) {
+    const cols = await this.scoutingColumnsReady();
     const [existing] = await this.listScouting({ userId: entry.userId, from: entry.date, to: entry.date });
     if (existing) {
-      await this.notion.pages.update({ page_id: existing.id, properties: scoutingProperties(entry) });
+      await this.notion.pages.update({ page_id: existing.id, properties: scoutingProperties(entry, cols) });
       return { ...existing, ...entry, id: existing.id };
     }
     const page = await this.notion.pages.create({
       parent: { type: 'data_source_id', data_source_id: this.ids.scouting },
-      properties: scoutingProperties(entry),
+      properties: scoutingProperties(entry, cols),
     });
     return toScouting(page);
   }

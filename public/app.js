@@ -1648,8 +1648,18 @@ function scoutingHistory(entries, title = 'History') {
           <details class="day" ${e === entries[0] ? 'open' : ''}>
             <summary>
               <b>${esc(prettyDay(e.date))} ${e.metMinimum === undefined ? '' : e.metMinimum ? '<span class="pill active">Minimum met</span>' : '<span class="pill declined">Below minimum</span>'}</b>
-              <span class="chips"><span>${ICONS.dm}${e.dms}</span><span>${ICONS.post}${e.posts}</span><span>${ICONS.heartSm}${e.engagements}</span><span title="Responses">${ICONS.reply}${e.responses ?? 0}</span><span>${ICONS.mic}${e.podcasts.length}</span>${e.optimised ? `<span title="Social media optimisation done">${ICONS.spark}Optimised</span>` : ''}</span>
+              <span class="chips"><span>${ICONS.dm}${e.dms}</span><span>${ICONS.post}${e.posts}</span><span>${ICONS.heartSm}${e.engagements}</span><span title="Responses">${ICONS.reply}${e.responses ?? 0}</span><span>${ICONS.mic}${e.podcasts.length}</span>${e.optimised ? `<span title="Social media optimisation done">${ICONS.spark}Optimised</span>` : ''}${e.watchedPodcast ? `<span title="Watched the day's podcast">🎧${e.watchedPodcast === 'yes' ? '✓' : '✗'}</span>` : ''}${e.screenshots?.length ? `<span title="Screenshots">${ICONS.image}${e.screenshots.length}</span>` : ''}</span>
             </summary>
+            ${
+              e.upworkProposals || e.fiverrOffers || e.upworkNotes || e.fiverrNotes || e.watchedPodcast
+                ? `<div class="day-extra">
+              ${e.upworkProposals || e.upworkNotes ? `<span>Upwork: <b>${e.upworkProposals || 0}</b> proposal${e.upworkProposals === 1 ? '' : 's'}${e.upworkNotes ? ` · ${esc(e.upworkNotes)}` : ''}</span>` : ''}
+              ${e.fiverrOffers || e.fiverrNotes ? `<span>Fiverr: <b>${e.fiverrOffers || 0}</b> offer${e.fiverrOffers === 1 ? '' : 's'}${e.fiverrNotes ? ` · ${esc(e.fiverrNotes)}` : ''}</span>` : ''}
+              ${e.watchedPodcast ? `<span>Day's podcast: <b>${e.watchedPodcast === 'yes' ? 'Watched ✓' : 'Not watched'}</b>${e.podcastLesson ? ` · “${esc(e.podcastLesson)}”` : ''}</span>` : ''}
+            </div>`
+                : ''
+            }
+            ${e.screenshots?.length ? `<div class="shots view">${e.screenshots.map((u, i) => `<div class="shot"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Screenshot ${i + 1}" loading="lazy"></a></div>`).join('')}</div>` : ''}
             ${e.orders ? `<div class="pod"><div class="pod-title">${ICONS.bag}<b>Orders</b></div><p>${esc(e.orders)}</p></div>` : ''}
             ${
               e.podcasts.length
@@ -1658,7 +1668,9 @@ function scoutingHistory(entries, title = 'History') {
                       (p) => `<div class="pod"><div class="pod-title">${ICONS.mic}<b>${esc(p.title)}</b>${p.speaker ? `<span>· ${esc(p.speaker)}</span>` : ''}</div><p>${esc(p.lesson)}</p></div>`,
                     )
                     .join('')
-                : '<p class="muted" style="margin:6px 0 0;font-size:13px">No podcasts this day.</p>'
+                : e.watchedPodcast
+                  ? ''
+                  : '<p class="muted" style="margin:6px 0 0;font-size:13px">No podcasts this day.</p>'
             }
           </details>`,
           )
@@ -1702,7 +1714,8 @@ async function renderMyScouting() {
 
 // The scouting form, in a pop-up (a bottom sheet on phones).
 function openScoutingForm(data, day, onSaved) {
-  const entry = data.entries.find((e) => e.date === day) || { dms: '', posts: '', engagements: '', responses: '', optimised: false, orders: '', podcasts: [] };
+  const entry = data.entries.find((e) => e.date === day) || { dms: '', posts: '', engagements: '', responses: '', optimised: false, orders: '', podcasts: [], screenshots: [], upworkProposals: '', upworkNotes: '', fiverrOffers: '', fiverrNotes: '', watchedPodcast: null, podcastLesson: '' };
+  const dayPodcast = data.podcastOn?.[day];
   const isToday = day === data.today;
   const { el, close } = openModal(
     isToday ? 'Today’s scouting' : 'Yesterday’s scouting',
@@ -1723,7 +1736,36 @@ function openScoutingForm(data, day, onSaved) {
          <label class="opt-box"><span class="num-ico sparkc">${ICONS.spark}</span>Social media optimisation
            <span class="opt-check"><input name="optimised" type="checkbox" ${entry.optimised ? 'checked' : ''}><span>Done</span></span></label>
        </div>
-       <div class="card-head" style="margin:8px 0 12px"><h2 style="font-size:15px">${ICONS.mic} Podcasts watched</h2></div>
+       <div class="card-head" style="margin:8px 0 6px"><h2 style="font-size:15px">${ICONS.image} Screenshots of your messages</h2></div>
+       <p class="muted" style="margin:0 0 10px;font-size:13px">Attach screenshots of the DMs you sent${isToday ? ' today' : ''} — at least one.</p>
+       <div class="shots" id="shots"></div>
+       <label class="btn soft small shot-add">${ICONS.plus} Add screenshots<input type="file" accept="image/*" multiple id="shot-input" hidden></label>
+
+       <div class="card-head" style="margin:20px 0 10px"><h2 style="font-size:15px">Upwork &amp; Fiverr</h2></div>
+       <div class="plat-grid">
+         <div class="plat upwork"><div class="plat-name"><span class="plat-dot"></span>Upwork</div>
+           <label>Proposals sent <input name="upworkProposals" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${esc(entry.upworkProposals || '')}"></label>
+           <label>Anything else? <input name="upworkNotes" maxlength="300" placeholder="e.g. updated profile, 1 interview" value="${esc(entry.upworkNotes || '')}"></label></div>
+         <div class="plat fiverr"><div class="plat-name"><span class="plat-dot"></span>Fiverr</div>
+           <label>Offers / briefs sent <input name="fiverrOffers" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${esc(entry.fiverrOffers || '')}"></label>
+           <label>Anything else? <input name="fiverrNotes" maxlength="300" placeholder="e.g. new gig, replied to 2 buyers" value="${esc(entry.fiverrNotes || '')}"></label></div>
+       </div>
+
+       ${
+         dayPodcast
+           ? `<div class="watch-q">
+         <div class="watch-head">🎧 Did you watch ${isToday ? "today's" : "yesterday's"} podcast?</div>
+         <div class="watch-title">${esc(dayPodcast.map((x) => x.title).join(' · '))}</div>
+         <div class="toggle2 watch-toggle" role="group">
+           <button type="button" data-watch="yes" class="${entry.watchedPodcast === 'yes' ? 'on' : ''}">Yes, I watched it</button>
+           <button type="button" data-watch="no" class="${entry.watchedPodcast === 'no' ? 'on' : ''}">Not yet</button>
+         </div>
+         <label class="watch-lesson" ${entry.watchedPodcast === 'yes' ? '' : 'hidden'}>One thing you learned (optional) <textarea name="podcastLesson" rows="2" maxlength="1000" placeholder="The key idea you'll use">${esc(entry.podcastLesson || '')}</textarea></label>
+       </div>`
+           : ''
+       }
+
+       <div class="card-head" style="margin:8px 0 12px"><h2 style="font-size:15px">${ICONS.mic} Other podcasts watched</h2></div>
        <div id="pods"></div>
        <button type="button" class="btn soft small" id="add-pod">${ICONS.plus} Add podcast</button>
        <div class="error" style="margin-top:12px"></div>
@@ -1762,6 +1804,52 @@ function openScoutingForm(data, day, onSaved) {
     return row;
   };
   entry.podcasts.forEach(addPod);
+
+  // Screenshots: each one uploads as soon as it's picked.
+  const shots = [...(entry.screenshots || [])];
+  let uploading = 0;
+  const shotBox = el.querySelector('#shots');
+  const drawShots = () => {
+    shotBox.innerHTML =
+      shots.map((u, i) => `<div class="shot"><img src="${esc(u)}" alt="Screenshot ${i + 1}"><button type="button" class="shot-x" data-shot="${i}" aria-label="Remove">×</button></div>`).join('') +
+      Array.from({ length: uploading }, () => '<div class="shot loading"><span>Uploading…</span></div>').join('');
+    shotBox.querySelectorAll('[data-shot]').forEach((b) =>
+      b.addEventListener('click', () => {
+        shots.splice(Number(b.dataset.shot), 1);
+        drawShots();
+      }),
+    );
+  };
+  drawShots();
+  el.querySelector('#shot-input').addEventListener('change', async (e) => {
+    const files = [...e.target.files].slice(0, 10 - shots.length);
+    e.target.value = '';
+    if (!files.length) return toast('Up to 10 screenshots per day.');
+    uploading += files.length;
+    drawShots();
+    await Promise.all(
+      files.map(async (f, i) => {
+        try {
+          shots.push(await uploadPicture(f, { folder: 'scouting', name: `${day}-${i + 1}`, handleUploadUrl: '/api/me/scouting/upload', max: 1600 }));
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          uploading--;
+          drawShots();
+        }
+      }),
+    );
+  });
+
+  // The podcast question.
+  let watched = entry.watchedPodcast || null;
+  el.querySelectorAll('[data-watch]').forEach((b) =>
+    b.addEventListener('click', () => {
+      watched = b.dataset.watch;
+      el.querySelectorAll('[data-watch]').forEach((x) => x.classList.toggle('on', x === b));
+      el.querySelector('.watch-lesson').hidden = watched !== 'yes';
+    }),
+  );
   el.querySelector('#add-pod').addEventListener('click', () => addPod().querySelector('.p-title').focus());
   onSubmit(form, async (d) => {
     const podcasts = [...pods.querySelectorAll('.pod-row')].map((r) => ({
@@ -1769,9 +1857,16 @@ function openScoutingForm(data, day, onSaved) {
       speaker: r.querySelector('.p-speaker').value,
       lesson: r.querySelector('.p-lesson').value,
     }));
+    if (uploading) throw new Error('Wait for the screenshots to finish uploading.');
+    if (dayPodcast && !watched) throw new Error(`Answer the podcast question: did you watch ${isToday ? "today's" : "yesterday's"} podcast?`);
     await api(`/api/me/scouting/${day}`, {
       method: 'PUT',
-      body: { dms: d.dms, posts: d.posts, engagements: d.engagements, responses: d.responses, orders: d.orders, optimised: form.elements.optimised.checked, podcasts },
+      body: {
+        dms: d.dms, posts: d.posts, engagements: d.engagements, responses: d.responses, orders: d.orders, optimised: form.elements.optimised.checked, podcasts,
+        screenshots: shots,
+        upworkProposals: d.upworkProposals || 0, upworkNotes: d.upworkNotes, fiverrOffers: d.fiverrOffers || 0, fiverrNotes: d.fiverrNotes,
+        watchedPodcast: watched, podcastLesson: d.podcastLesson || '',
+      },
     });
     const met = ['dms', 'posts', 'engagements'].every((k) => Number(d[k]) >= data.minimum[k]);
     close();
@@ -2776,7 +2871,7 @@ function playPodcast(card) {
 
 async function renderPodcasts() {
   const isAdmin = state.info.user.role === 'admin';
-  const { today, days, upcoming = [], rotation = [] } = await api('/api/podcasts');
+  const { today, days, upcoming = [], rotation = [], watched } = await api('/api/podcasts');
   const speakerOn = (d) => (rotation.length ? rotation[((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7) % rotation.length] : '');
   setTitle('Podcast', speakerOn(today) ? `Today is a ${speakerOn(today)} day` : "Today's podcast to watch");
   const todays = days.find((d) => d.date === today);
@@ -2835,6 +2930,24 @@ async function renderPodcasts() {
             : `<section class="card"><div class="empty">${ICONS.mic}${isAdmin ? `No podcast for today yet. Paste a ${esc(speakerOn(today) || 'YouTube')} link above.` : `Today's ${esc(speakerOn(today))} podcast isn't up yet. You'll get a notification when it is.`}</div></section>`
         }
       </div>
+      ${
+        isAdmin && todays && watched
+          ? `<div class="s12"><section class="card">
+        <div class="card-head"><h2>Who watched today's podcast</h2><span class="pill ${watched.filter((w) => w.answer === 'yes').length === watched.length && watched.length ? 'active' : 'pending'}">${watched.filter((w) => w.answer === 'yes').length} / ${watched.length}</span></div>
+        ${
+          watched.length
+            ? `<div class="watch-list">${watched
+                .map(
+                  (w) => `<div class="watch-row">${avatar(w, 'sm blue')}<div class="watch-main"><b>${esc(w.name)}</b>${w.lesson ? `<span>“${esc(w.lesson)}”</span>` : ''}</div>
+                  ${w.answer === 'yes' ? '<span class="pill active">Watched ✓</span>' : w.answer === 'no' ? '<span class="pill declined">Not yet</span>' : '<span class="pill muted-pill">Hasn\'t logged</span>'}</div>`,
+                )
+                .join('')}</div>`
+            : '<p class="muted" style="margin:0">No active members yet.</p>'
+        }
+        <p class="muted" style="margin:12px 0 0;font-size:12px">Members answer this in their daily scouting checklist.</p>
+      </section></div>`
+          : ''
+      }
       ${
         isAdmin && upcoming.length
           ? `<div class="s12"><h2 class="inc-h">Scheduled</h2>${upcoming

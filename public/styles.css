@@ -823,7 +823,7 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .pod-chan { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
 .pod-chan-x { display: grid; place-items: center; font-weight: 800; color: var(--navy); }
 .pod-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.pod-title { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-weight: 700; font-size: 15px; color: var(--text); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pod-card .pod-title { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-weight: 700; font-size: 15px; color: var(--text); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pod-card.big .pod-title { font-size: 17px; }
 .pod-channel { font-size: 13px; color: var(--muted); }
 .pod-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--text); }
@@ -850,3 +850,39 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
   .pod-wd small { font-size: 10px; }
   .pod-wd span { font-size: 9.5px; }
 }
+
+/* ---------- checklist: screenshots, Upwork & Fiverr, podcast question ---------- */
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.shots:empty { display: none; }
+.shot { position: relative; aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot a { display: block; width: 100%; height: 100%; }
+.shot.loading { display: grid; place-items: center; font-size: 11px; color: var(--muted); font-weight: 700; animation: shot-pulse 1.2s ease-in-out infinite; }
+@keyframes shot-pulse { 50% { opacity: 0.55; } }
+.shot-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.shot-add { cursor: pointer; }
+.plat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 560px) { .plat-grid { grid-template-columns: 1fr; } }
+.plat { padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.plat label { margin-bottom: 8px; font-size: 13px; }
+.plat label:last-child { margin-bottom: 0; }
+.plat-name { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+.plat-dot { width: 10px; height: 10px; border-radius: 50%; }
+.plat.upwork .plat-dot { background: #14a800; }
+.plat.fiverr .plat-dot { background: #1dbf73; box-shadow: inset 0 0 0 2px #0b0f2a22; }
+.watch-q { margin: 18px 0 6px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #fff7e3, #fff); border: 1px solid #f3dca0; }
+.watch-head { font-weight: 800; color: var(--navy); }
+.watch-title { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
+.watch-toggle { margin-bottom: 8px; }
+.watch-lesson { margin: 8px 0 0; }
+.watch-lesson[hidden] { display: none; }
+.day-extra { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; font-size: 13px; color: var(--text); }
+.day-extra b { color: var(--navy); }
+.shots.view { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); margin: 10px 0 0; }
+.watch-toggle { background: #fff; }
+.watch-toggle button.on[data-watch="yes"] { background: #e7f7ee; color: #12754a; box-shadow: 0 1px 3px rgba(11, 22, 48, 0.12); }
+.watch-toggle button.on[data-watch="no"] { background: #fdecec; color: var(--expense); box-shadow: 0 1px 3px rgba(11, 22, 48, 0.12); }
+.watch-list { display: grid; gap: 8px; }
+.watch-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.watch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.watch-main span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
