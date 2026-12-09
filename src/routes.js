@@ -261,7 +261,35 @@ async function dashboardFor(store, userId, month) {
   };
 }
 
-function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date() } = {}) {
+// YouTube video id from any usual link (watch, youtu.be, shorts, live, embed).
+function youtubeId(link) {
+  let u;
+  try {
+    u = new URL(String(link || '').trim());
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/) || [])[1];
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+}
+// Title and channel of a video, from YouTube's public oEmbed endpoint.
+async function youtubeInfo(id) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return { title: String(j.title || '').slice(0, 200), channel: String(j.author_name || '').slice(0, 100) };
+  } catch {
+    return null;
+  }
+}
+
+function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo } = {}) {
   if (!sessionSecret) throw new Error('sessionSecret is required');
   const app = express();
 
@@ -1346,6 +1374,81 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const win = { ...JSON.parse(raw), paid: req.body?.paid !== false };
     await store.setSetting(key, JSON.stringify(win));
     if (win.paid) await pushTo([userId], { title: `🎁 Reward on its way: ${inc.reward}`, body: `For unlocking ${inc.title}. Well done!`, url: '/#/incentives', tag: `incentive-${inc.id}` });
+    res.json({ ok: true });
+  });
+
+  // --- podcasts -------------------------------------------------------------
+  // The admin posts the day's podcast (a YouTube link); everyone sees it with
+  // its YouTube preview. Each day is a setting "podcast:<day>" = JSON list.
+
+  const podcastKey = (day) => `podcast:${day}`;
+  const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  async function loadPodcasts(day) {
+    try {
+      const list = JSON.parse((await store.getSetting(podcastKey(day))) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  const publicPodcast = (p) => ({
+    ...p,
+    watchUrl: `https://www.youtube.com/watch?v=${p.videoId}`,
+    thumbnail: `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`,
+  });
+
+  app.get('/api/podcasts', requireUser, async (req, res) => {
+    const today = dayIn(clock());
+    const rows = await store.listSettings('podcast:');
+    const days = [];
+    for (const r of rows) {
+      const date = r.key.slice('podcast:'.length);
+      if (!isDay(date) || date > today) continue; // future days stay hidden until then
+      let items = [];
+      try {
+        items = JSON.parse(r.value || '[]');
+      } catch {}
+      if (Array.isArray(items) && items.length) days.push({ date, items: items.map(publicPodcast) });
+    }
+    days.sort((a, b) => b.date.localeCompare(a.date));
+    const upcoming = req.user.role === 'admin'
+      ? rows
+          .map((r) => ({ date: r.key.slice('podcast:'.length), items: (() => { try { return JSON.parse(r.value || '[]').map(publicPodcast); } catch { return []; } })() }))
+          .filter((d) => isDay(d.date) && d.date > today && d.items.length)
+          .sort((a, b) => a.date.localeCompare(b.date))
+      : undefined;
+    res.json({ today, days: days.slice(0, 60), upcoming });
+  });
+
+  app.post('/api/admin/podcasts', requireUser, requireAdmin, async (req, res) => {
+    const videoId = youtubeId(req.body?.url);
+    if (!videoId) return res.status(400).json({ error: 'Paste a YouTube link, e.g. https://youtu.be/...' });
+    const today = dayIn(clock());
+    const date = req.body?.date || today;
+    if (!isDay(date)) return res.status(400).json({ error: 'Pick the day.' });
+    const list = await loadPodcasts(date);
+    if (list.some((p) => p.videoId === videoId)) return res.status(400).json({ error: "That video is already on that day's list." });
+    if (list.length >= 5) return res.status(400).json({ error: 'Up to 5 podcasts per day.' });
+    const typed = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 200) : '';
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+    const info = await fetchVideoInfo(videoId);
+    const item = { id: auth.randomToken().slice(0, 10), videoId, title: typed || info?.title || 'YouTube video', channel: info?.channel || '', note, addedAt: new Date().toISOString() };
+    list.push(item);
+    await store.setSetting(podcastKey(date), JSON.stringify(list));
+    if (date === today) {
+      const everyone = (await store.listUsers()).filter((u) => u.role !== 'admin' && u.status === 'active').map((u) => u.id);
+      await pushTo(everyone, { title: "🎧 Today's podcast is up", body: `${item.title}${item.channel ? ` · ${item.channel}` : ''}`, url: '/#/podcast', tag: `podcast-${date}` });
+    }
+    res.status(201).json(publicPodcast({ ...item, date }));
+  });
+
+  app.delete('/api/admin/podcasts/:date/:id', requireUser, requireAdmin, async (req, res) => {
+    if (!isDay(req.params.date)) return res.status(404).json({ error: 'Not found.' });
+    const list = await loadPodcasts(req.params.date);
+    const next = list.filter((p) => p.id !== req.params.id);
+    if (next.length === list.length) return res.status(404).json({ error: 'Podcast not found.' });
+    if (next.length) await store.setSetting(podcastKey(req.params.date), JSON.stringify(next));
+    else await store.deleteSetting(podcastKey(req.params.date));
     res.json({ ok: true });
   });
 

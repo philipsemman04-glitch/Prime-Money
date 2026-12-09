@@ -18,8 +18,8 @@ function scenario(name, fn) {
   }
 }
 
-async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob, clock } = {}) {
-  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false }, reminderGapMs: 0, ...(clock ? { clock } : {}) });
+async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob, clock, fetchVideoInfo = async () => null } = {}) {
+  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false }, reminderGapMs: 0, fetchVideoInfo, ...(clock ? { clock } : {}) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -1051,6 +1051,52 @@ scenario('profile pictures: each person uploads their own, and everyone sees it'
   await ada('/api/me/avatar', { method: 'PUT', body: { avatar: null } });
   assert.equal((await admin('/api/state')).body.avatars[adaId], undefined);
   assert.deepEqual(deleted, [pic1, pic2]);
+});
+
+scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it with its preview', async (t, makeStore) => {
+  const pushes = [];
+  const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push(payload); return { sent: true }; } };
+  const fetchVideoInfo = async (id) => (id === 'dQw4w9WgXcQ' ? { title: 'How to close any deal', channel: 'Sales Talk' } : null);
+  const { base, close } = await startServer(makeStore, { pusher, fetchVideoInfo });
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  await ada('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/ada', keys } } });
+  const today = teamDay();
+
+  assert.equal((await ada('/api/admin/podcasts', { method: 'POST', body: { url: 'https://youtu.be/dQw4w9WgXcQ' } })).status, 403);
+  assert.equal((await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://vimeo.com/123' } })).status, 400);
+  assert.equal((await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'not a link' } })).status, 400);
+
+  let r = await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://youtu.be/dQw4w9WgXcQ?si=abc', note: 'Watch from 12:00' } });
+  assert.equal(r.status, 201);
+  assert.deepEqual([r.body.title, r.body.channel, r.body.videoId], ['How to close any deal', 'Sales Talk', 'dQw4w9WgXcQ']);
+  assert.equal(r.body.watchUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(r.body.thumbnail, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.ok(pushes.some((p) => p.title === "🎧 Today's podcast is up" && p.body.includes('How to close any deal')));
+  assert.equal((await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } })).status, 400); // already there
+  // Other link shapes work; a title can be typed when YouTube's isn't available.
+  for (const [url, id] of [['https://www.youtube.com/shorts/abcdefghijk', 'abcdefghijk'], ['https://m.youtube.com/watch?v=ABCDEFGHIJK&t=60', 'ABCDEFGHIJK']]) {
+    const { body } = await admin('/api/admin/podcasts', { method: 'POST', body: { url, date: teamDay(-1), title: 'Typed title' } });
+    assert.deepEqual([body.videoId, body.title], [id, 'Typed title']);
+  }
+  // A future day is scheduled: hidden from members until then, no notification yet.
+  const before = pushes.length;
+  await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://youtu.be/zzzzzzzzzzz', date: teamDay(2) } });
+  assert.equal(pushes.length, before);
+
+  const mine = (await ada('/api/podcasts')).body;
+  assert.equal(mine.today, today);
+  assert.deepEqual(mine.days.map((d) => [d.date, d.items.length]), [[today, 1], [teamDay(-1), 2]]);
+  assert.equal(mine.days[0].items[0].note, 'Watch from 12:00');
+  assert.equal(mine.upcoming, undefined);
+  const adminView = (await admin('/api/podcasts')).body;
+  assert.deepEqual(adminView.upcoming.map((d) => d.date), [teamDay(2)]);
+
+  const id = mine.days[0].items[0].id;
+  assert.equal((await ada(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 403);
+  assert.equal((await admin(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 200);
+  assert.deepEqual((await ada('/api/podcasts')).body.days.map((d) => d.date), [teamDay(-1)]);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

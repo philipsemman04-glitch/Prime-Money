@@ -344,6 +344,7 @@ function renderShell() {
   links.push(['#/requests', 'Requests', ICONS.send, isAdmin ? pending : 0]);
   links.push(['#/scouting', 'Scouting', ICONS.scout]);
   links.push(['#/goals', 'Goals', ICONS.target]);
+  links.push(['#/podcast', 'Podcast', ICONS.mic]);
   links.push(['#/todo', 'To-do list', ICONS.todo]);
   links.push(['#/incentives', 'Incentives', ICONS.trophy]);
   links.push(['#/library', 'Library', ICONS.book]);
@@ -512,6 +513,7 @@ function route() {
   if (hash === '#/scouting') return user.role === 'admin' ? renderScoutingBoard() : renderMyScouting();
   if (hash === '#/goals') return user.role === 'admin' ? renderGoalsBoard() : renderMyGoals();
   if (hash === '#/todo') return renderTodos();
+  if (hash === '#/podcast') return renderPodcasts();
   if (hash === '#/library' || hash === '#/library/mine') return renderLibrary(hash === '#/library/mine' ? 'mine' : 'team');
   if (hash === '#/incentives') return user.role === 'admin' ? renderIncentivesAdmin() : renderMyIncentives();
   if (hash === '#/account') return renderAccount();
@@ -2644,6 +2646,91 @@ function openAwardForm(inc, userId, name) {
     toast(`Awarded — ${first} has been notified`);
     renderIncentivesAdmin();
   });
+}
+
+// --- podcast ----------------------------------------------------------------
+
+// A YouTube-style card: thumbnail with a play button; tapping opens YouTube.
+function podcastCard(p, { big = false, date = null, admin = false } = {}) {
+  return `<article class="pod-card ${big ? 'big' : ''}">
+    <a class="pod-thumb" href="${esc(p.watchUrl)}" target="_blank" rel="noopener" aria-label="Watch on YouTube: ${esc(p.title)}">
+      <img src="${esc(p.thumbnail)}" alt="" loading="lazy">
+      <span class="pod-play"><svg viewBox="0 0 68 48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.2 34 .2 34 .2s-21.2 0-26.5 1.5a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.8 34 47.8 34 47.8s21.2 0 26.5-1.5a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f00"/><path d="M27 34V14l18 10z" fill="#fff"/></svg></span>
+    </a>
+    <div class="pod-body">
+      <a class="pod-title" href="${esc(p.watchUrl)}" target="_blank" rel="noopener">${esc(p.title)}</a>
+      ${p.channel ? `<div class="pod-channel">${esc(p.channel)}</div>` : ''}
+      ${p.note ? `<p class="pod-note">${esc(p.note)}</p>` : ''}
+      ${admin ? `<button type="button" class="link-btn pod-del" data-del-pod="${esc(date)}|${esc(p.id)}">${ICONS.trash} Remove</button>` : ''}
+    </div>
+  </article>`;
+}
+
+async function renderPodcasts() {
+  const isAdmin = state.info.user.role === 'admin';
+  const { today, days, upcoming = [] } = await api('/api/podcasts');
+  setTitle('Podcast', "Today's podcast to watch");
+  const todays = days.find((d) => d.date === today);
+  const past = days.filter((d) => d.date !== today);
+  const day = (d) => prettyDay(d, { weekday: 'long', day: 'numeric', month: 'short' });
+  app.innerHTML = `
+    <div class="grid">
+      ${
+        isAdmin
+          ? `<div class="s12"><section class="card">
+        <div class="card-head"><h2>Post a podcast</h2><span class="sub">The team gets a notification when it's for today</span></div>
+        <form id="pod-form">
+          <label>YouTube link <input name="url" type="url" required inputmode="url" placeholder="https://youtu.be/... or https://www.youtube.com/watch?v=..."></label>
+          <div class="row2">
+            <label>For which day <input name="date" type="date" value="${today}" required></label>
+            <label>Note for the team (optional) <input name="note" maxlength="300" placeholder="e.g. Watch from 12:00 — the part on closing"></label>
+          </div>
+          <div class="error"></div>
+          <button class="btn navy" type="submit">${ICONS.mic} Post podcast</button>
+        </form>
+      </section></div>`
+          : ''
+      }
+      <div class="s12">
+        <h2 class="inc-h">Today · ${esc(day(today))}</h2>
+        ${
+          todays
+            ? `<div class="pod-today">${todays.items.map((p) => podcastCard(p, { big: true, date: today, admin: isAdmin })).join('')}</div>`
+            : `<section class="card"><div class="empty">${ICONS.mic}${isAdmin ? "No podcast for today yet. Paste a YouTube link above." : "Today's podcast isn't up yet. You'll get a notification when it is."}</div></section>`
+        }
+      </div>
+      ${
+        isAdmin && upcoming.length
+          ? `<div class="s12"><h2 class="inc-h">Scheduled</h2>${upcoming
+              .map((d) => `<div class="pod-day"><div class="pod-date">${esc(day(d.date))}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: true })).join('')}</div></div>`)
+              .join('')}</div>`
+          : ''
+      }
+      ${
+        past.length
+          ? `<div class="s12"><h2 class="inc-h">Earlier podcasts</h2>${past
+              .map((d) => `<div class="pod-day"><div class="pod-date">${esc(day(d.date))}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: isAdmin })).join('')}</div></div>`)
+              .join('')}</div>`
+          : ''
+      }
+    </div>`;
+  const form = app.querySelector('#pod-form');
+  if (form) {
+    onSubmit(form, async (d) => {
+      const p = await api('/api/admin/podcasts', { method: 'POST', body: d });
+      toast(d.date === today ? `Posted "${p.title}" — the team has been notified 🎧` : `Scheduled for ${day(d.date)}`);
+      renderPodcasts();
+    });
+  }
+  app.querySelectorAll('[data-del-pod]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!confirm('Remove this podcast?')) return;
+      const [date, id] = b.dataset.delPod.split('|');
+      await api(`/api/admin/podcasts/${date}/${id}`, { method: 'DELETE' });
+      toast('Podcast removed');
+      renderPodcasts();
+    }),
+  );
 }
 
 // --- to-do list --------------------------------------------------------------
