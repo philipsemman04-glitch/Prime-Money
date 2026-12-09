@@ -277,16 +277,43 @@ function youtubeId(link) {
   }
   return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }
-// Title and channel of a video, from YouTube's public oEmbed endpoint.
+// Details of a video for its card: title and channel (YouTube oEmbed), plus
+// length, views, upload date, channel picture and whether it can play inside
+// the app (from the public watch page). Best effort: missing parts stay empty.
 async function youtubeInfo(id) {
-  try {
-    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(4000) });
-    if (!r.ok) return null;
-    const j = await r.json();
-    return { title: String(j.title || '').slice(0, 200), channel: String(j.author_name || '').slice(0, 100) };
-  } catch {
-    return null;
-  }
+  const info = {};
+  const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9' };
+  await Promise.all([
+    (async () => {
+      try {
+        const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(5000) });
+        if (!r.ok) return;
+        const j = await r.json();
+        info.title = String(j.title || '').slice(0, 200);
+        info.channel = String(j.author_name || '').slice(0, 100);
+      } catch {}
+    })(),
+    (async () => {
+      try {
+        const r = await fetch(`https://www.youtube.com/watch?v=${id}&hl=en`, { headers, signal: AbortSignal.timeout(7000) });
+        if (!r.ok) return;
+        const html = await r.text();
+        const pick = (re) => (html.match(re) || [])[1];
+        const secs = Number(pick(/"lengthSeconds":"(\d+)"/));
+        if (secs > 0) info.duration = secs;
+        const viewText = pick(/"viewCount":"(\d+)"/) || pick(/"originalViewCount":"(\d+)"/) || pick(/"videoViewCountRenderer":\{"viewCount":\{"simpleText":"([\d,.]+) views?"/);
+        if (viewText) info.views = Number(String(viewText).replace(/[^\d]/g, ''));
+        const published = pick(/"(?:publishDate|uploadDate)":"([^"]+)"/) || pick(/"publishDate":\{"simpleText":"([^"]+)"/) || pick(/"dateText":\{"simpleText":"([^"]+)"/);
+        if (published && !Number.isNaN(Date.parse(published))) info.publishedAt = new Date(published).toISOString();
+        const avatar = pick(/"videoOwnerRenderer":\{"thumbnail":\{"thumbnails":\[\{"url":"(https:\/\/yt3\.ggpht\.com\/[^"]+)"/);
+        if (avatar) info.channelAvatar = avatar.replace(/=s\d+-/, '=s88-');
+        const embeddable = pick(/"playableInEmbed":(true|false)/);
+        if (embeddable) info.embeddable = embeddable === 'true';
+        if (!info.channel) info.channel = String(pick(/"ownerChannelName":"([^"]+)"/) || '').slice(0, 100);
+      } catch {}
+    })(),
+  ]);
+  return Object.keys(info).length ? info : null;
 }
 
 function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo } = {}) {
@@ -1411,7 +1438,36 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
 
   app.get('/api/podcasts', requireUser, async (req, res) => {
     const today = dayIn(clock());
-    const rows = await store.listSettings('podcast:');
+    let rows = await store.listSettings('podcast:');
+    // Podcasts posted before the card showed length, views etc.: look them up once.
+    let filled = false;
+    for (const r of rows) {
+      const date = r.key.slice('podcast:'.length);
+      if (!isDay(date) || date < addDays(today, -7)) continue;
+      let list;
+      try {
+        list = JSON.parse(r.value || '[]');
+      } catch {
+        continue;
+      }
+      const missing = Array.isArray(list) ? list.filter((p) => !p.detailsTried) : [];
+      if (!missing.length) continue;
+      for (const p of missing) {
+        const info = await fetchVideoInfo(p.videoId);
+        Object.assign(p, {
+          channel: p.channel || info?.channel || '',
+          channelAvatar: info?.channelAvatar || null,
+          duration: info?.duration || null,
+          views: info?.views ?? null,
+          publishedAt: info?.publishedAt || null,
+          embeddable: info?.embeddable !== false,
+          detailsTried: true,
+        });
+      }
+      await store.setSetting(r.key, JSON.stringify(list));
+      filled = true;
+    }
+    if (filled) rows = await store.listSettings('podcast:');
     const days = [];
     for (const r of rows) {
       const date = r.key.slice('podcast:'.length);
@@ -1444,8 +1500,26 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     if (list.length >= 5) return res.status(400).json({ error: 'Up to 5 podcasts per day.' });
     const typed = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 200) : '';
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
-    const info = await fetchVideoInfo(videoId);
-    const item = { id: auth.randomToken().slice(0, 10), videoId, title: typed || info?.title || 'YouTube video', channel: info?.channel || '', note, addedAt: new Date().toISOString() };
+    const info = { ...(await fetchVideoInfo(videoId)) };
+    // Length and "can it play in the app" can also come from YouTube's player in
+    // the admin's browser, for when the server can't read them.
+    const sentLength = Number(req.body?.duration);
+    if (!info.duration && Number.isInteger(sentLength) && sentLength > 0 && sentLength < 86400) info.duration = sentLength;
+    if (info.embeddable === undefined && req.body?.embeddable === false) info.embeddable = false;
+    const item = {
+      id: auth.randomToken().slice(0, 10),
+      videoId,
+      title: typed || info?.title || 'YouTube video',
+      channel: info?.channel || '',
+      channelAvatar: info?.channelAvatar || null,
+      duration: info?.duration || null,
+      views: info?.views ?? null,
+      publishedAt: info?.publishedAt || null,
+      embeddable: info?.embeddable !== false,
+      detailsTried: true,
+      note,
+      addedAt: new Date().toISOString(),
+    };
     list.push(item);
     await store.setSetting(podcastKey(date), JSON.stringify(list));
     if (date === today) {

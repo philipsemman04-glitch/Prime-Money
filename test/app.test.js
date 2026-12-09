@@ -1056,7 +1056,12 @@ scenario('profile pictures: each person uploads their own, and everyone sees it'
 scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it with its preview', async (t, makeStore) => {
   const pushes = [];
   const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push(payload); return { sent: true }; } };
-  const fetchVideoInfo = async (id) => (id === 'dQw4w9WgXcQ' ? { title: 'How to close any deal', channel: 'Sales Talk' } : null);
+  const fetchVideoInfo = async (id) =>
+    id === 'dQw4w9WgXcQ'
+      ? { title: 'How to close any deal', channel: 'Sales Talk', duration: 2182, views: 63000, publishedAt: '2026-11-25T10:00:00.000Z', channelAvatar: 'https://yt3.ggpht.com/abc=s88-c-k', embeddable: true }
+      : id === 'abcdefghijk'
+        ? { embeddable: false }
+        : null;
   const { base, close } = await startServer(makeStore, { pusher, fetchVideoInfo });
   t.after(close);
   const { admin, ada } = await teamWithMember(base);
@@ -1073,12 +1078,13 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
   assert.deepEqual([r.body.title, r.body.channel, r.body.videoId], ['How to close any deal', 'Sales Talk', 'dQw4w9WgXcQ']);
   assert.equal(r.body.watchUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   assert.equal(r.body.thumbnail, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.deepEqual([r.body.duration, r.body.views, r.body.publishedAt, r.body.channelAvatar, r.body.embeddable], [2182, 63000, '2026-11-25T10:00:00.000Z', 'https://yt3.ggpht.com/abc=s88-c-k', true]);
   assert.ok(pushes.some((p) => p.title.startsWith("🎧 Today's podcast is up") && p.body.includes('How to close any deal')));
   assert.equal((await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } })).status, 400); // already there
   // Other link shapes work; a title can be typed when YouTube's isn't available.
   for (const [url, id] of [['https://www.youtube.com/shorts/abcdefghijk', 'abcdefghijk'], ['https://m.youtube.com/watch?v=ABCDEFGHIJK&t=60', 'ABCDEFGHIJK']]) {
     const { body } = await admin('/api/admin/podcasts', { method: 'POST', body: { url, date: teamDay(-1), title: 'Typed title' } });
-    assert.deepEqual([body.videoId, body.title], [id, 'Typed title']);
+    assert.deepEqual([body.videoId, body.title, body.embeddable], [id, 'Typed title', id !== 'abcdefghijk']);
   }
   // A future day is scheduled: hidden from members until then, no notification yet.
   const before = pushes.length;

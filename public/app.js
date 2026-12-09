@@ -2650,20 +2650,128 @@ function openAwardForm(inc, userId, name) {
 
 // --- podcast ----------------------------------------------------------------
 
-// A YouTube-style card: thumbnail with a play button; tapping opens YouTube.
+// Video card in YouTube's style: thumbnail with length, channel picture, title,
+// "channel · views · age". Tapping plays it right here in the app.
+const fmtDuration = (sec) => {
+  if (!sec) return '';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+};
+const fmtViews = (n) => {
+  if (n == null) return '';
+  const short = (v, d) => (v >= 10 || Number.isInteger(v) ? Math.floor(v) : Math.floor(v * 10) / 10) + d;
+  const v = n >= 1e9 ? short(n / 1e9, 'B') : n >= 1e6 ? short(n / 1e6, 'M') : n >= 1e3 ? short(n / 1e3, 'K') : String(n);
+  return `${v} view${n === 1 ? '' : 's'}`;
+};
+const fmtAgo = (iso) => {
+  if (!iso) return '';
+  const days = Math.max(0, (Date.now() - Date.parse(iso)) / 86400000);
+  const [n, u] = days < 1 ? [Math.max(1, Math.round(days * 24)), 'hour'] : days < 7 ? [Math.floor(days), 'day'] : days < 30 ? [Math.floor(days / 7), 'week'] : days < 365 ? [Math.floor(days / 30), 'month'] : [Math.floor(days / 365), 'year'];
+  return `${n} ${u}${n === 1 ? '' : 's'} ago`;
+};
+
 function podcastCard(p, { big = false, date = null, admin = false } = {}) {
-  return `<article class="pod-card ${big ? 'big' : ''}">
-    <a class="pod-thumb" href="${esc(p.watchUrl)}" target="_blank" rel="noopener" aria-label="Watch on YouTube: ${esc(p.title)}">
-      <img src="${esc(p.thumbnail)}" alt="" loading="lazy">
+  const meta = [p.channel, fmtViews(p.views), fmtAgo(p.publishedAt)].filter(Boolean).join(' · ');
+  const channelPic = p.channelAvatar
+    ? `<img class="pod-chan" src="${esc(p.channelAvatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+    : `<span class="pod-chan pod-chan-x">${esc((p.channel || '?').trim().charAt(0).toUpperCase())}</span>`;
+  return `<article class="pod-card ${big ? 'big' : ''}" data-video="${esc(p.videoId)}" data-embed="${p.embeddable === false ? '0' : '1'}" data-watch="${esc(p.watchUrl)}">
+    <button type="button" class="pod-thumb" data-play aria-label="Play: ${esc(p.title)}">
+      <img src="https://i.ytimg.com/vi/${esc(p.videoId)}/maxresdefault.jpg" data-fallback="${esc(p.thumbnail)}" alt="" loading="lazy">
       <span class="pod-play"><svg viewBox="0 0 68 48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.2 34 .2 34 .2s-21.2 0-26.5 1.5a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.8 34 47.8 34 47.8s21.2 0 26.5-1.5a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f00"/><path d="M27 34V14l18 10z" fill="#fff"/></svg></span>
-    </a>
+      ${p.duration ? `<span class="pod-len">${fmtDuration(p.duration)}</span>` : ''}
+    </button>
     <div class="pod-body">
-      <a class="pod-title" href="${esc(p.watchUrl)}" target="_blank" rel="noopener">${esc(p.title)}</a>
-      ${p.channel ? `<div class="pod-channel">${esc(p.channel)}</div>` : ''}
-      ${p.note ? `<p class="pod-note">${esc(p.note)}</p>` : ''}
-      ${admin ? `<button type="button" class="link-btn pod-del" data-del-pod="${esc(date)}|${esc(p.id)}">${ICONS.trash} Remove</button>` : ''}
+      ${channelPic}
+      <div class="pod-text">
+        <button type="button" class="pod-title" data-play>${esc(p.title)}</button>
+        ${meta ? `<div class="pod-channel">${esc(meta)}</div>` : ''}
+        ${p.note ? `<p class="pod-note">${esc(p.note)}</p>` : ''}
+        ${admin ? `<button type="button" class="link-btn pod-del" data-del-pod="${esc(date)}|${esc(p.id)}">${ICONS.trash} Remove</button>` : ''}
+      </div>
     </div>
   </article>`;
+}
+
+// Video id from a YouTube link (same rules as the server).
+function youtubeIdOf(link) {
+  try {
+    const u = new URL(String(link).trim());
+    const host = u.hostname.replace(/^(www|m|music)\./, '');
+    const id = host === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : host === 'youtube.com' ? u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/) || [])[1] : null;
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+// Ask YouTube's official player (loaded hidden) for a video's length and
+// whether it can play inside the app. Gives up quietly after a few seconds.
+function probeVideo(videoId) {
+  return new Promise((resolve) => {
+    const done = (v) => {
+      clearTimeout(timer);
+      try {
+        player?.destroy();
+      } catch {}
+      box.remove();
+      resolve(v);
+    };
+    const timer = setTimeout(() => done({}), 8000);
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-9999px;top:0;width:320px;height:180px;';
+    const slot = document.createElement('div');
+    box.appendChild(slot);
+    document.body.appendChild(box);
+    let player;
+    const start = () => {
+      player = new window.YT.Player(slot, {
+        videoId,
+        host: 'https://www.youtube-nocookie.com',
+        playerVars: { playsinline: 1 },
+        events: {
+          onReady: () => done({ duration: Math.round(player.getDuration() || 0) || undefined }),
+          onError: (e) => done(e.data === 101 || e.data === 150 ? { embeddable: false } : {}),
+        },
+      });
+    };
+    if (window.YT?.Player) return start();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      start();
+    };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.onerror = () => done({});
+      document.head.appendChild(tag);
+    }
+  });
+}
+
+// Swap a card's thumbnail for the YouTube player and start it (one at a time).
+function playPodcast(card) {
+  if (card.querySelector('iframe')) return;
+  document.querySelectorAll('.pod-card.playing').forEach((other) => {
+    if (other === card) return;
+    other.classList.remove('playing');
+    other.querySelector('.pod-frame')?.replaceWith(other.__thumb);
+  });
+  if (card.dataset.embed === '0') {
+    // The channel doesn't allow playing outside YouTube.
+    toast("This video can only be played on YouTube — opening it there.");
+    window.open(card.dataset.watch, '_blank', 'noopener');
+    return;
+  }
+  const thumb = card.querySelector('.pod-thumb');
+  card.__thumb = thumb;
+  const frame = document.createElement('div');
+  frame.className = 'pod-frame';
+  frame.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(card.dataset.video)}?autoplay=1&rel=0&playsinline=1&modestbranding=1" title="Podcast" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  thumb.replaceWith(frame);
+  card.classList.add('playing');
 }
 
 async function renderPodcasts() {
@@ -2742,6 +2850,16 @@ async function renderPodcasts() {
           : ''
       }
     </div>`;
+  // Older videos have no HD thumbnail: YouTube then sends a small grey placeholder.
+  app.querySelectorAll('.pod-thumb img[data-fallback]').forEach((img) => {
+    const swap = () => {
+      if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback;
+    };
+    img.addEventListener('error', swap);
+    img.addEventListener('load', () => img.naturalWidth <= 120 && swap());
+    if (img.complete && img.naturalWidth && img.naturalWidth <= 120) swap();
+  });
+  app.querySelectorAll('.pod-card [data-play]').forEach((b) => b.addEventListener('click', () => playPodcast(b.closest('.pod-card'))));
   const form = app.querySelector('#pod-form');
   if (form) {
     const hint = () => {
@@ -2759,7 +2877,9 @@ async function renderPodcasts() {
       renderPodcasts();
     });
     onSubmit(form, async (d) => {
-      const p = await api('/api/admin/podcasts', { method: 'POST', body: d });
+      const id = youtubeIdOf(d.url);
+      const extra = id ? await probeVideo(id) : {};
+      const p = await api('/api/admin/podcasts', { method: 'POST', body: { ...d, ...extra } });
       toast(d.date === today ? `Posted "${p.title}" — the team has been notified 🎧` : `Scheduled for ${day(d.date)}`);
       renderPodcasts();
     });
