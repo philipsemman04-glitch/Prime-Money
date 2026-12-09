@@ -1391,6 +1391,18 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       return [];
     }
   }
+  // Whose podcast each day is: the list repeats through the week and starts
+  // again every Monday (Mon = 1st, Tue = 2nd, ...).
+  const DEFAULT_ROTATION = ['Dan Lok', 'Myron Golden'];
+  async function podcastRotation() {
+    try {
+      const list = JSON.parse((await store.getSetting('podcast_rotation')) || 'null');
+      if (Array.isArray(list) && list.length) return list;
+    } catch {}
+    return DEFAULT_ROTATION;
+  }
+  const speakerFor = (day, rotation) => rotation[((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7) % rotation.length];
+
   const publicPodcast = (p) => ({
     ...p,
     watchUrl: `https://www.youtube.com/watch?v=${p.videoId}`,
@@ -1417,7 +1429,8 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
           .filter((d) => isDay(d.date) && d.date > today && d.items.length)
           .sort((a, b) => a.date.localeCompare(b.date))
       : undefined;
-    res.json({ today, days: days.slice(0, 60), upcoming });
+    const rotation = await podcastRotation();
+    res.json({ today, days: days.slice(0, 60), upcoming, rotation, speaker: speakerFor(today, rotation) });
   });
 
   app.post('/api/admin/podcasts', requireUser, requireAdmin, async (req, res) => {
@@ -1437,9 +1450,19 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     await store.setSetting(podcastKey(date), JSON.stringify(list));
     if (date === today) {
       const everyone = (await store.listUsers()).filter((u) => u.role !== 'admin' && u.status === 'active').map((u) => u.id);
-      await pushTo(everyone, { title: "🎧 Today's podcast is up", body: `${item.title}${item.channel ? ` · ${item.channel}` : ''}`, url: '/#/podcast', tag: `podcast-${date}` });
+      const speaker = speakerFor(date, await podcastRotation());
+      await pushTo(everyone, { title: `🎧 Today's podcast is up · ${speaker}`, body: `${item.title}${item.channel ? ` · ${item.channel}` : ''}`, url: '/#/podcast', tag: `podcast-${date}` });
     }
     res.status(201).json(publicPodcast({ ...item, date }));
+  });
+
+  // Change the speaker rotation, e.g. ["Dan Lok", "Myron Golden"].
+  app.put('/api/admin/podcasts/rotation', requireUser, requireAdmin, async (req, res) => {
+    const raw = Array.isArray(req.body?.speakers) ? req.body.speakers : [];
+    const speakers = raw.map((x) => (typeof x === 'string' ? x.trim().slice(0, 60) : '')).filter(Boolean);
+    if (!speakers.length || speakers.length > 7) return res.status(400).json({ error: 'Add between 1 and 7 names.' });
+    await store.setSetting('podcast_rotation', JSON.stringify(speakers));
+    res.json({ rotation: speakers });
   });
 
   app.delete('/api/admin/podcasts/:date/:id', requireUser, requireAdmin, async (req, res) => {

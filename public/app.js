@@ -2668,11 +2668,29 @@ function podcastCard(p, { big = false, date = null, admin = false } = {}) {
 
 async function renderPodcasts() {
   const isAdmin = state.info.user.role === 'admin';
-  const { today, days, upcoming = [] } = await api('/api/podcasts');
-  setTitle('Podcast', "Today's podcast to watch");
+  const { today, days, upcoming = [], rotation = [] } = await api('/api/podcasts');
+  const speakerOn = (d) => (rotation.length ? rotation[((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7) % rotation.length] : '');
+  setTitle('Podcast', speakerOn(today) ? `Today is a ${speakerOn(today)} day` : "Today's podcast to watch");
   const todays = days.find((d) => d.date === today);
   const past = days.filter((d) => d.date !== today);
   const day = (d) => prettyDay(d, { weekday: 'long', day: 'numeric', month: 'short' });
+  const dayHead = (d) => `${esc(day(d))}${speakerOn(d) ? ` · <span class="pod-speaker">${esc(speakerOn(d))}</span>` : ''}`;
+  const searchUrl = (name) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} podcast`)}`;
+  // This week, Monday to Sunday.
+  const monday = shiftDay(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
+  const posted = new Set([...days, ...upcoming].map((d) => d.date));
+  const weekStrip = rotation.length
+    ? `<div class="s12"><div class="pod-week">${week
+        .map(
+          (d) => `<div class="pod-wd ${d === today ? 'today' : ''} ${d < today ? 'past' : ''}">
+            <small>${esc(prettyDay(d, { weekday: 'short' }))}</small>
+            <b>${esc(speakerOn(d))}</b>
+            <span>${posted.has(d) ? '✓ Posted' : d === today ? 'Today' : ''}</span>
+          </div>`,
+        )
+        .join('')}</div></div>`
+    : '';
   app.innerHTML = `
     <div class="grid">
       ${
@@ -2680,6 +2698,7 @@ async function renderPodcasts() {
           ? `<div class="s12"><section class="card">
         <div class="card-head"><h2>Post a podcast</h2><span class="sub">The team gets a notification when it's for today</span></div>
         <form id="pod-form">
+          <div class="pod-hint" id="pod-hint"></div>
           <label>YouTube link <input name="url" type="url" required inputmode="url" placeholder="https://youtu.be/... or https://www.youtube.com/watch?v=..."></label>
           <div class="row2">
             <label>For which day <input name="date" type="date" value="${today}" required></label>
@@ -2688,34 +2707,57 @@ async function renderPodcasts() {
           <div class="error"></div>
           <button class="btn navy" type="submit">${ICONS.mic} Post podcast</button>
         </form>
+        <details class="pod-rot">
+          <summary>Change the rotation (now: ${esc(rotation.join(' → '))})</summary>
+          <form id="rot-form" class="inline-form" style="margin-top:10px">
+            <label>Speakers in order, starting Monday (separate with commas) <input name="speakers" value="${esc(rotation.join(', '))}" required></label>
+            <button class="btn soft" type="submit">Save rotation</button>
+          </form>
+          <p class="muted" style="font-size:12px;margin:6px 0 0">The list repeats through the week and starts again every Monday.</p>
+        </details>
       </section></div>`
           : ''
       }
+      ${weekStrip}
       <div class="s12">
-        <h2 class="inc-h">Today · ${esc(day(today))}</h2>
+        <h2 class="inc-h">Today · ${dayHead(today)}</h2>
         ${
           todays
             ? `<div class="pod-today">${todays.items.map((p) => podcastCard(p, { big: true, date: today, admin: isAdmin })).join('')}</div>`
-            : `<section class="card"><div class="empty">${ICONS.mic}${isAdmin ? "No podcast for today yet. Paste a YouTube link above." : "Today's podcast isn't up yet. You'll get a notification when it is."}</div></section>`
+            : `<section class="card"><div class="empty">${ICONS.mic}${isAdmin ? `No podcast for today yet. Paste a ${esc(speakerOn(today) || 'YouTube')} link above.` : `Today's ${esc(speakerOn(today))} podcast isn't up yet. You'll get a notification when it is.`}</div></section>`
         }
       </div>
       ${
         isAdmin && upcoming.length
           ? `<div class="s12"><h2 class="inc-h">Scheduled</h2>${upcoming
-              .map((d) => `<div class="pod-day"><div class="pod-date">${esc(day(d.date))}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: true })).join('')}</div></div>`)
+              .map((d) => `<div class="pod-day"><div class="pod-date">${dayHead(d.date)}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: true })).join('')}</div></div>`)
               .join('')}</div>`
           : ''
       }
       ${
         past.length
           ? `<div class="s12"><h2 class="inc-h">Earlier podcasts</h2>${past
-              .map((d) => `<div class="pod-day"><div class="pod-date">${esc(day(d.date))}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: isAdmin })).join('')}</div></div>`)
+              .map((d) => `<div class="pod-day"><div class="pod-date">${dayHead(d.date)}</div><div class="pod-grid">${d.items.map((p) => podcastCard(p, { date: d.date, admin: isAdmin })).join('')}</div></div>`)
               .join('')}</div>`
           : ''
       }
     </div>`;
   const form = app.querySelector('#pod-form');
   if (form) {
+    const hint = () => {
+      const d = form.elements.date.value || today;
+      const who = speakerOn(d);
+      app.querySelector('#pod-hint').innerHTML = who
+        ? `${d === today ? 'Today' : esc(prettyDay(d, { weekday: 'long' }))} is a <b>${esc(who)}</b> day · <a href="${esc(searchUrl(who))}" target="_blank" rel="noopener">Find a ${esc(who)} video on YouTube ↗</a>`
+        : '';
+    };
+    form.elements.date.addEventListener('input', hint);
+    hint();
+    onSubmit(app.querySelector('#rot-form'), async (d) => {
+      await api('/api/admin/podcasts/rotation', { method: 'PUT', body: { speakers: d.speakers.split(',').map((x) => x.trim()).filter(Boolean) } });
+      toast('Rotation saved');
+      renderPodcasts();
+    });
     onSubmit(form, async (d) => {
       const p = await api('/api/admin/podcasts', { method: 'POST', body: d });
       toast(d.date === today ? `Posted "${p.title}" — the team has been notified 🎧` : `Scheduled for ${day(d.date)}`);

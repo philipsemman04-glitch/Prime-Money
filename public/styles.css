@@ -822,3 +822,25 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .pod-channel { font-size: 13px; color: var(--muted); font-weight: 600; }
 .pod-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--text); }
 .pod-del { margin-top: 6px; align-self: flex-start; color: var(--expense); }
+.pod-speaker { color: var(--blue); }
+.pod-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pod-wd { background: var(--surface); border-radius: 14px; padding: 10px 6px; text-align: center; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pod-wd small { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.pod-wd b { font-size: 13px; color: var(--navy); line-height: 1.2; overflow-wrap: anywhere; }
+.pod-wd span { font-size: 11px; font-weight: 700; color: #12754a; min-height: 14px; }
+.pod-wd.today { background: var(--navy); }
+.pod-wd.today small, .pod-wd.today span { color: rgba(255, 255, 255, 0.75); }
+.pod-wd.today b { color: #fff; }
+.pod-wd.past { opacity: 0.6; }
+.pod-hint { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; margin-bottom: 12px; }
+.pod-hint:empty { display: none; }
+.pod-hint a { font-weight: 700; color: var(--blue); }
+.pod-rot { margin-top: 14px; font-size: 14px; }
+.pod-rot summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+@media (max-width: 640px) {
+  .pod-week { gap: 4px; }
+  .pod-wd { padding: 8px 2px; border-radius: 10px; }
+  .pod-wd b { font-size: 10.5px; }
+  .pod-wd small { font-size: 10px; }
+  .pod-wd span { font-size: 9.5px; }
+}

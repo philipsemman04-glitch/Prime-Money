@@ -1073,7 +1073,7 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
   assert.deepEqual([r.body.title, r.body.channel, r.body.videoId], ['How to close any deal', 'Sales Talk', 'dQw4w9WgXcQ']);
   assert.equal(r.body.watchUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   assert.equal(r.body.thumbnail, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
-  assert.ok(pushes.some((p) => p.title === "🎧 Today's podcast is up" && p.body.includes('How to close any deal')));
+  assert.ok(pushes.some((p) => p.title.startsWith("🎧 Today's podcast is up") && p.body.includes('How to close any deal')));
   assert.equal((await admin('/api/admin/podcasts', { method: 'POST', body: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } })).status, 400); // already there
   // Other link shapes work; a title can be typed when YouTube's isn't available.
   for (const [url, id] of [['https://www.youtube.com/shorts/abcdefghijk', 'abcdefghijk'], ['https://m.youtube.com/watch?v=ABCDEFGHIJK&t=60', 'ABCDEFGHIJK']]) {
@@ -1092,6 +1092,18 @@ scenario('podcast: the admin posts the day\'s YouTube video; everyone sees it wi
   assert.equal(mine.upcoming, undefined);
   const adminView = (await admin('/api/podcasts')).body;
   assert.deepEqual(adminView.upcoming.map((d) => d.date), [teamDay(2)]);
+
+  // Speaker rotation: Dan Lok on Mondays, then alternating, starting again each Monday.
+  assert.deepEqual(mine.rotation, ['Dan Lok', 'Myron Golden']);
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  assert.equal(mine.speaker, weekday % 2 === 0 ? 'Dan Lok' : 'Myron Golden');
+  assert.ok(pushes.some((p) => p.title === `🎧 Today's podcast is up · ${mine.speaker}`));
+  assert.equal((await ada('/api/admin/podcasts/rotation', { method: 'PUT', body: { speakers: ['X'] } })).status, 403);
+  assert.equal((await admin('/api/admin/podcasts/rotation', { method: 'PUT', body: { speakers: [] } })).status, 400);
+  await admin('/api/admin/podcasts/rotation', { method: 'PUT', body: { speakers: ['A', ' B ', 'C'] } });
+  const rot = (await ada('/api/podcasts')).body;
+  assert.deepEqual(rot.rotation, ['A', 'B', 'C']);
+  assert.equal(rot.speaker, ['A', 'B', 'C'][weekday % 3]);
 
   const id = mine.days[0].items[0].id;
   assert.equal((await ada(`/api/admin/podcasts/${today}/${id}`, { method: 'DELETE' })).status, 403);
