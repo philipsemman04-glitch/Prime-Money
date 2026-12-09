@@ -97,6 +97,7 @@ const ICONS = {
   team: svg('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
   user: svg('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>'),
+  card: svg('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/>'),
   bell: svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
   logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>', 18),
   in: svg('<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>', 18),
@@ -682,67 +683,100 @@ function balanceCard({ title, summary, actions = '' }) {
     </section>`;
 }
 
-function potsCard(pots, { holder, userId, canRequest }) {
-  const i = ((state.potIndex % pots.length) + pots.length) % pots.length;
-  const p = pots[i];
-  const meta = POT_META[p.pot];
-  const next = (k) => pots[(i + k) % pots.length].pot;
-  const last4 = String(hash(`${userId}:${p.pot}`) % 10000).padStart(4, '0');
+// Dark wallet card: total balance, actions, and the pot cards peeking from the
+// right edge. Tapping the edge opens the Cards sheet; a card opens that pot.
+function moneyParts(n) {
+  const str = money(n);
+  const m = str.match(/^(.*?)([.,]\d{2})$/);
+  return m ? `${esc(m[1])}<small>${esc(m[2])}</small>` : esc(str);
+}
+
+function walletCard(pots, { holder, canRequest }) {
+  const total = pots.reduce((s, p) => s + p.available, 0);
+  const spent = pots.reduce((s, p) => s + p.spent, 0);
+  const first = (holder.displayName || '').split(' ')[0];
   return `
-    <section class="card" id="pots-card">
-      <div class="card-head"><h2>My pots</h2><button type="button" class="tag" id="pot-details">Details</button></div>
-      <div class="cardstack">
-        <div class="vcard back2" style="${potVars(next(2))}"></div>
-        <div class="vcard back1" style="${potVars(next(1))}"></div>
-        <div class="vcard front" style="${potVars(p.pot)}">
-          <div class="top"><span class="logo"><img src="/logo-mark.png" alt="">${esc(meta.label)}</span><span class="chip-tag">${svg('<path d="M20 6 9 17l-5-5"/>', 12)} Active</span></div>
-          <div class="number">•••• •••• •••• ${last4}</div>
-          <div class="meta"><div>Cardholder<b>${esc(holder)}</b></div><div>Share<b>${p.percent}%</b></div><div>Pot<b>${String(i + 1).padStart(2, '0')}/${String(pots.length).padStart(2, '0')}</b></div></div>
-        </div>
+    <section class="wallet" id="wallet">
+      <div class="wallet-top">
+        <div class="wallet-who">${avatar(holder, 'sm')}<span>${esc(first)}</span></div>
+        <button type="button" class="wallet-eye" id="toggle-hide-w" aria-label="${state.hide ? 'Show' : 'Hide'} amounts">${state.hide ? ICONS.eye : ICONS.eyeOff}</button>
       </div>
-      <div class="pot-switch">
-        <button type="button" class="icon-btn flat" data-pot="-1" aria-label="Previous pot">${ICONS.left}</button>
-        <div class="mid">
-          <div class="cap">${esc(meta.label)} balance</div>
-          <div class="big ${p.available < 0 ? 'neg' : ''}">${money(p.available)}</div>
-          <div class="sub">${money(p.spent)} used of ${money(p.allocated)}${p.pending ? ` · ${money(p.pending)} pending` : ''}</div>
-        </div>
-        <button type="button" class="icon-btn flat" data-pot="1" aria-label="Next pot">${ICONS.right}</button>
+      <div class="wallet-cap">Total balance</div>
+      <div class="wallet-big ${total < 0 ? 'neg' : ''}">${moneyParts(total)}</div>
+      <div class="wallet-acts">
+        ${canRequest ? `<a class="wallet-btn on" href="#/requests/new">${ICONS.send} Request</a>` : ''}
+        <button type="button" class="wallet-btn" data-open-cards>${ICONS.card || ''} My pots</button>
       </div>
-      <div class="dots">${pots.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-      ${
-        canRequest
-          ? `<div class="two-btns"><a class="btn soft" href="#/requests/new?pot=${p.pot}">Request from ${esc(meta.label.toLowerCase())}</a><button type="button" class="btn outline" id="pot-details-2">All pots</button></div>`
-          : ''
-      }
+      <button type="button" class="wallet-spend" data-open-cards>
+        <span><small>Spent this month</small><b>${money(spent)}</b></span>
+        <span class="wallet-dots">${pots.map((p) => `<i style="${potVars(p.pot)}">${POT_META[p.pot].icon}</i>`).join('')}</span>
+      </button>
+      <button type="button" class="wallet-peek" data-open-cards aria-label="Open your pots">
+        ${pots.map((p, k) => `<span style="${potVars(p.pot)};--k:${k}"></span>`).join('')}
+      </button>
     </section>`;
 }
 
-function bindPotsCard(pots, rerender) {
-  app.querySelectorAll('[data-pot]').forEach((b) =>
-    b.addEventListener('click', () => {
-      state.potIndex += Number(b.dataset.pot);
-      rerender();
-    }),
-  );
-  const details = () =>
-    openModal(
-      'Your pots',
-      `<p class="muted" style="margin:-8px 0 18px;font-size:14px">Every income is split ${pots.map((p) => `${p.percent}% ${potLabel(p.pot).toLowerCase()}`).join(', ')}.</p>
-      <div class="pot-rows">${pots
-        .map((p) => {
-          const used = p.allocated > 0 ? Math.min(100, Math.max(0, (p.spent / p.allocated) * 100)) : 0;
-          return `<div class="pot-row" style="${potVars(p.pot)}">
-            <span class="ico">${POT_META[p.pot].icon}</span>
-            <div><div class="name"><span>${potLabel(p.pot)}</span><span class="muted">${p.percent}%</span></div>
-              <div class="track"><div style="width:${100 - used}%;background:linear-gradient(90deg,var(--c1),var(--c2))"></div></div></div>
-            <div class="amt ${p.available < 0 ? 'neg' : ''}">${money(p.available)}<small>${money(p.spent)} used</small></div>
-          </div>`;
-        })
-        .join('')}</div>`,
+function potCardHtml(p, { userId, holder }) {
+  const meta = POT_META[p.pot];
+  const last4 = String(hash(`${userId}:${p.pot}`) % 10000).padStart(4, '0');
+  const used = p.allocated > 0 ? Math.min(100, Math.max(0, (p.spent / p.allocated) * 100)) : 0;
+  return `<button type="button" class="pcard" data-pot-open="${esc(p.pot)}" style="${potVars(p.pot)}">
+      <span class="pcard-top"><span class="pcard-name">${meta.icon}${esc(meta.label)}</span><span class="pcard-num">•••• ${last4}</span></span>
+      <span class="pcard-bal ${p.available < 0 ? 'neg' : ''}">${moneyParts(p.available)}</span>
+      <span class="pcard-foot"><span>${esc((holder.displayName || '').toUpperCase())}</span><span>${p.percent}% share</span></span>
+      <span class="pcard-track"><span style="width:${100 - used}%"></span></span>
+    </button>`;
+}
+
+function bindWallet(pots, { holder, userId, canRequest, transactions = [], rerender }) {
+  const openCards = () => {
+    const { el, close } = openModal(
+      'My pots',
+      `<p class="muted" style="margin:-8px 0 16px;font-size:14px">Every income is split ${pots.map((p) => `${p.percent}% ${potLabel(p.pot).toLowerCase()}`).join(', ')}. Tap a pot to open it.</p>
+       <div class="pcards">${pots.map((p) => potCardHtml(p, { userId, holder })).join('')}</div>`,
+      { sheet: true },
     );
-  app.querySelector('#pot-details')?.addEventListener('click', details);
-  app.querySelector('#pot-details-2')?.addEventListener('click', details);
+    el.querySelectorAll('[data-pot-open]').forEach((b) => b.addEventListener('click', () => {
+      close();
+      openPot(b.dataset.potOpen);
+    }));
+  };
+  const openPot = (pot) => {
+    const p = pots.find((x) => x.pot === pot);
+    const meta = POT_META[pot];
+    const used = p.allocated > 0 ? Math.min(100, Math.max(0, (p.spent / p.allocated) * 100)) : 0;
+    const txs = transactions.filter((t) => t.type === 'expense' && (t.pot || 'personal') === pot).slice(0, 6);
+    const { el } = openModal(
+      `${meta.label} pot`,
+      `<button type="button" class="link-btn" id="back-cards" style="margin:-8px 0 12px">${ICONS.left} All pots</button>
+       <div class="pdetail" style="${potVars(pot)}">
+         <div class="pdetail-cap">${meta.icon} Available</div>
+         <div class="pdetail-big ${p.available < 0 ? 'neg' : ''}">${moneyParts(p.available)}</div>
+         <div class="pcard-track light"><span style="width:${100 - used}%"></span></div>
+         <div class="pdetail-row"><span>Put in<b>${money(p.allocated)}</b></span><span>Used<b>${money(p.spent)}</b></span>${p.pending ? `<span>Pending<b>${money(p.pending)}</b></span>` : ''}<span>Share<b>${p.percent}%</b></span></div>
+       </div>
+       <h3 class="pdetail-h">Recent spending from this pot</h3>
+       ${
+         txs.length
+           ? `<ul class="pdetail-list">${txs.map((t) => `<li><span><b>${esc(t.category)}</b><small>${esc(formatDate(t.date))}${t.note ? ` · ${esc(t.note)}` : ''}</small></span><b class="neg">−${money(t.amount)}</b></li>`).join('')}</ul>`
+           : '<p class="muted" style="font-size:14px;margin:4px 0 0">Nothing spent from this pot this month.</p>'
+       }
+       ${canRequest ? `<a class="btn block" style="margin-top:16px" href="#/requests/new?pot=${esc(pot)}">${ICONS.send} Request from ${esc(meta.label.toLowerCase())}</a>` : ''}`,
+      { sheet: true },
+    );
+    el.querySelector('#back-cards').addEventListener('click', openCards);
+    el.querySelectorAll('a[href^="#/"]').forEach((a) => a.addEventListener('click', () => (document.getElementById('modal-root').innerHTML = '')));
+  };
+  app.querySelectorAll('[data-open-cards]').forEach((b) => b.addEventListener('click', openCards));
+  app.querySelector('#toggle-hide-w')?.addEventListener('click', () => {
+    state.hide = !state.hide;
+    try {
+      localStorage.setItem('pm_hide', state.hide ? '1' : '0');
+    } catch {}
+    renderWidget();
+    rerender();
+  });
 }
 
 function requestSteps(r) {
@@ -936,7 +970,7 @@ async function renderDashboard() {
     ${!isAdmin && unreadGoalComment() ? goalCommentBox(unreadGoalComment(), { banner: true }) : ''}
     <div id="push-prompt"></div>
     <div class="grid">
-      <div class="s5">${potsCard(pots, { holder: u.displayName, userId: u.id, canRequest: true })}</div>
+      <div class="s5">${walletCard(pots, { holder: u, canRequest: true })}</div>
       <div class="s7">${balanceCard({
         title: 'My account',
         summary,
@@ -960,7 +994,7 @@ async function renderDashboard() {
     renderDashboard();
   });
   fillPushPrompt();
-  bindPotsCard(pots, renderDashboard);
+  bindWallet(pots, { holder: u, userId: u.id, canRequest: true, transactions, rerender: renderDashboard });
   bindGoalChecks(renderDashboard);
   app.querySelector('#log-scout')?.addEventListener('click', () => openScoutingForm(scouting, scouting.today, renderDashboard));
   const add = () => openAddTransaction(renderDashboard);
@@ -1218,7 +1252,7 @@ async function renderMemberView(id) {
   app.innerHTML = `
     <a class="link-btn" href="#/team">${ICONS.left} Back to team</a>
     <div class="grid">
-      <div class="s5">${potsCard(pots, { holder: m.displayName, userId: m.id, canRequest: false })}</div>
+      <div class="s5">${walletCard(pots, { holder: m, canRequest: false })}</div>
       <div class="s7">${balanceCard({
         title: `${m.displayName.split(' ')[0]}'s account`,
         summary,
@@ -1245,7 +1279,7 @@ async function renderMemberView(id) {
     </div>`;
   const rerender = () => renderMemberView(id);
   bindCommon(rerender);
-  bindPotsCard(pots, rerender);
+  bindWallet(pots, { holder: m, userId: m.id, canRequest: false, transactions, rerender });
   const txUrl = `/api/admin/members/${id}/transactions`;
   const first = m.displayName.split(' ')[0];
   app.querySelector('#add-income').addEventListener('click', () => openAddTransaction(rerender, { endpoint: txUrl, type: 'income', forName: first }));
