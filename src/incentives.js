@@ -4,8 +4,8 @@
 
 // What an incentive can be measured on. `money` targets are stored in cents.
 const METRICS = {
-  scout_days: { label: 'Days hitting the scouting minimum', unit: 'days' },
-  scout_streak: { label: 'Days in a row hitting the scouting minimum', unit: 'days in a row' },
+  scout_days: { label: 'Days hitting the daily minimum', unit: 'days' },
+  scout_streak: { label: 'Days in a row hitting the daily minimum', unit: 'days in a row' },
   messages: { label: 'Scouting messages sent', unit: 'messages' },
   comments: { label: 'Scouting comments', unit: 'comments' },
   posts: { label: 'Social media posts', unit: 'posts' },

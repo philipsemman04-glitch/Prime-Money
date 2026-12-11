@@ -810,7 +810,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     if (req.user.role !== 'admin') {
       const first = req.user.displayName.split(' ')[0];
       const met = metMinimum({ dms, posts, engagements }, result.minimum);
-      const verb = date !== today ? "fixed yesterday's scouting" : before ? 'updated their scouting' : 'logged their scouting';
+      const verb = date !== today ? "fixed yesterday's daily metrics" : before ? 'updated their daily metrics' : 'logged their daily metrics';
       const parts = [`${dms} messages`, `${engagements} comments`, `${posts} posts`, `${responses} responses`];
       if (podcasts.length) parts.push(`${podcasts.length} podcast${podcasts.length > 1 ? 's' : ''}`);
       if (upworkProposals) parts.push(`Upwork ${upworkProposals}`);
@@ -1201,7 +1201,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const due = users.filter((u) => u.role === 'member' && u.status === 'active' && !logged.has(u.id));
     const reached = await pushTo(
       due.map((u) => u.id),
-      { title: "Log today's scouting 📝", body: `You haven't logged today yet. Minimum: ${min.dms} messages, ${min.posts} posts, ${min.engagements} comments.`, url: '/#/scouting', tag: 'scouting-reminder' },
+      { title: "Log today's daily metrics 📝", body: `You haven't logged today yet. Minimum: ${min.dms} messages, ${min.posts} posts, ${min.engagements} comments.`, url: '/#/scouting', tag: 'scouting-reminder' },
     );
     let emailed = 0;
     for (const member of due.filter((u) => u.email && notifier.enabled)) {
@@ -1621,6 +1621,42 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     if (next.length) await store.setSetting(podcastKey(req.params.date), JSON.stringify(next));
     else await store.deleteSetting(podcastKey(req.params.date));
     res.json({ ok: true });
+  });
+
+  // --- my whys --------------------------------------------------------------
+  // Each member's reasons for doing the business: five numbered whys plus
+  // anything more. Setting "whys:<member id>". The admin can read the team's.
+
+  const EMPTY_WHYS = { whys: ['', '', '', '', ''], more: '', updatedAt: null };
+  async function loadWhys(userId) {
+    try {
+      const w = JSON.parse((await store.getSetting(`whys:${userId}`)) || 'null');
+      if (w && Array.isArray(w.whys)) return { ...EMPTY_WHYS, ...w, whys: [0, 1, 2, 3, 4].map((i) => String(w.whys[i] || '')) };
+    } catch {}
+    return { ...EMPTY_WHYS };
+  }
+
+  app.get('/api/me/whys', requireUser, async (req, res) => {
+    res.json(await loadWhys(req.user.id));
+  });
+
+  app.put('/api/me/whys', requireUser, async (req, res) => {
+    const raw = Array.isArray(req.body?.whys) ? req.body.whys : [];
+    if (raw.length > 5) return res.status(400).json({ error: 'There are five whys.' });
+    const whys = [0, 1, 2, 3, 4].map((i) => (typeof raw[i] === 'string' ? raw[i].trim() : ''));
+    if (whys.some((w) => w.length > 500)) return res.status(400).json({ error: 'Keep each why under 500 characters.' });
+    const more = typeof req.body?.more === 'string' ? req.body.more.trim() : '';
+    if (more.length > 3000) return res.status(400).json({ error: 'Keep the extra notes under 3000 characters.' });
+    const saved = { whys, more, updatedAt: new Date().toISOString() };
+    await store.setSetting(`whys:${req.user.id}`, JSON.stringify(saved));
+    res.json(saved);
+  });
+
+  // The admin's view: every active member's whys.
+  app.get('/api/admin/whys', requireUser, requireAdmin, async (req, res) => {
+    const users = (await store.listUsers()).filter((u) => u.status === 'active' && u.id !== req.user.id);
+    const members = await Promise.all(users.map(async (u) => ({ id: u.id, name: u.displayName, ...(await loadWhys(u.id)) })));
+    res.json({ members: members.sort((a, b) => a.name.localeCompare(b.name)) });
   });
 
   // --- profile pictures -----------------------------------------------------

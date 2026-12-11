@@ -175,18 +175,18 @@ function simpleEmail({ teamName, heading, lines, button, url }) {
 function scoutingReminderEmail({ member, minimum, teamName, url }) {
   const first = String(member.displayName || '').split(' ')[0] || 'there';
   return {
-    subject: "Reminder: log today's scouting",
+    subject: "Reminder: log today's daily metrics",
     ...simpleEmail({
       teamName,
-      heading: "Don't forget today's scouting 📋",
+      heading: "Don't forget today's daily metrics 📋",
       lines: [
-        `Hi ${escapeHtml(first)}, you haven't logged your scouting for today yet.`,
+        `Hi ${escapeHtml(first)}, you haven't logged your daily metrics for today yet.`,
         minimum
           ? `Today's minimum is <b>${minimum.dms} scouting DMs</b>, <b>${minimum.posts} posts</b> and <b>${minimum.engagements} engagements</b>.`
           : '',
         'Add your DMs, posts, engagements and any podcasts you watched — it only takes a minute.',
       ].filter(Boolean),
-      button: 'Log my scouting',
+      button: 'Log my daily metrics',
       url,
     }),
   };

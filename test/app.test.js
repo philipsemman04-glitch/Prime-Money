@@ -751,18 +751,18 @@ scenario('phone notifications: devices register, events reach the right people, 
   // When Ada logs scouting, the admin's phone hears about it straight away.
   pushes.length = 0;
   await ada(`/api/me/scouting/${teamDay()}`, { method: 'PUT', body: { dms: 20, posts: 1, engagements: 10, responses: 2 } });
-  assert.deepEqual(pushes.map((p) => [p.endpoint, p.title]), [[bossPhone, '📝 Ada logged their scouting']]);
+  assert.deepEqual(pushes.map((p) => [p.endpoint, p.title]), [[bossPhone, '📝 Ada logged their daily metrics']]);
   assert.equal(pushes[0].body, '20 messages · 10 comments · 1 posts · 2 responses — below the minimum');
   assert.match(pushes[0].url, /^\/#\/scouting\//);
   const tag = pushes[0].tag;
   pushes.length = 0;
   await ada(`/api/me/scouting/${teamDay()}`, { method: 'PUT', body: { dms: 42, posts: 3, engagements: 40, responses: 4, optimised: true, orders: 'incoming', podcasts: [{ title: 'Beat procrastination', speaker: 'Myron Golden', lesson: 'Change how you see the pain.' }] } });
-  assert.equal(pushes[0].title, '✅ Ada updated their scouting');
+  assert.equal(pushes[0].title, '✅ Ada updated their daily metrics');
   assert.equal(pushes[0].body, '42 messages · 40 comments · 3 posts · 4 responses · 1 podcast · optimised ✓ · orders: incoming — minimum met');
   assert.equal(pushes[0].tag, tag); // replaces the earlier notification instead of stacking
   pushes.length = 0;
   await ada(`/api/me/scouting/${teamDay(-1)}`, { method: 'PUT', body: { dms: 5 } });
-  assert.equal(pushes[0].title, "📝 Ada fixed yesterday's scouting");
+  assert.equal(pushes[0].title, "📝 Ada fixed yesterday's daily metrics");
   pushes.length = 0;
   await admin(`/api/me/scouting/${teamDay()}`, { method: 'PUT', body: { dms: 5 } });
   assert.equal(pushes.length, 0); // the admin's own scouting doesn't notify anyone
@@ -1172,6 +1172,23 @@ scenario('scouting checklist: screenshots, Upwork and Fiverr, and whether they w
   const adaId = await memberId(admin, 'ada');
   const board = (await admin(`/api/admin/members/${adaId}/scouting`)).body;
   assert.deepEqual(board.entries.find((x) => x.date === today).screenshots, [shot2]);
+});
+
+scenario('my whys: each member writes five whys plus more; the admin can read the team\'s', async (t, makeStore) => {
+  const { base, close } = await startServer(makeStore);
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  assert.deepEqual((await ada('/api/me/whys')).body, { whys: ['', '', '', '', ''], more: '', updatedAt: null });
+  assert.equal((await ada('/api/me/whys', { method: 'PUT', body: { whys: ['a', 'b', 'c', 'd', 'e', 'f'] } })).status, 400);
+  assert.equal((await ada('/api/me/whys', { method: 'PUT', body: { whys: ['x'.repeat(501)] } })).status, 400);
+  const r = await ada('/api/me/whys', { method: 'PUT', body: { whys: [' Family ', 'Freedom', '', 'Prove myself', ''], more: 'My story.' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await ada('/api/me/whys')).body.whys, ['Family', 'Freedom', '', 'Prove myself', '']);
+  assert.equal((await ada('/api/admin/whys')).status, 403);
+  const team = (await admin('/api/admin/whys')).body.members;
+  assert.deepEqual(team.map((m) => [m.name, m.whys[0], m.more]), [['Ada Obi', 'Family', 'My story.']]);
+  // The admin's own whys are separate from Ada's.
+  assert.deepEqual((await admin('/api/me/whys')).body.whys, ['', '', '', '', '']);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

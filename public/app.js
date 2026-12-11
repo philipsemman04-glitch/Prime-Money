@@ -129,6 +129,7 @@ const ICONS = {
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 14),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 13),
   image: svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),
+  flame: svg('<path d="M12 22c4 0 7-2.7 7-7 0-3-1.6-5.4-3.4-7.4-.4 2-1.6 3.4-3.1 3.9.6-3.3-.8-6.6-3.5-8.5.2 3-1.4 5.1-3 7C4.6 11.6 5 13.4 5 15c0 4.3 3 7 7 7z"/>'),
   todo: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>'),
   trophy: svg('<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/>'),
   menu: svg('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'),
@@ -343,8 +344,9 @@ function renderShell() {
   const links = [['#/', 'Dashboard', ICONS.home]];
   if (isAdmin) links.push(['#/team', 'Team', ICONS.team]);
   links.push(['#/requests', 'Requests', ICONS.send, isAdmin ? pending : 0]);
-  links.push(['#/scouting', 'Scouting', ICONS.scout]);
+  links.push(['#/scouting', 'Daily metrics', ICONS.scout]);
   links.push(['#/goals', 'Goals', ICONS.target]);
+  links.push(['#/whys', 'My whys', ICONS.flame]);
   links.push(['#/podcast', 'Podcast', ICONS.mic]);
   links.push(['#/todo', 'To-do list', ICONS.todo]);
   links.push(['#/incentives', 'Incentives', ICONS.trophy]);
@@ -515,6 +517,7 @@ function route() {
   if (hash === '#/goals') return user.role === 'admin' ? renderGoalsBoard() : renderMyGoals();
   if (hash === '#/todo') return renderTodos();
   if (hash === '#/podcast') return renderPodcasts();
+  if (hash === '#/whys' || hash === '#/whys/team') return renderWhys(hash === '#/whys/team' && user.role === 'admin' ? 'team' : 'mine');
   if (hash === '#/library' || hash === '#/library/mine') return renderLibrary(hash === '#/library/mine' ? 'mine' : 'team');
   if (hash === '#/incentives') return user.role === 'admin' ? renderIncentivesAdmin() : renderMyIncentives();
   if (hash === '#/account') return renderAccount();
@@ -1673,7 +1676,7 @@ function scoutingStatsCard(data) {
 }
 
 function scoutingHistory(entries, title = 'History') {
-  if (!entries.length) return `<section class="card"><div class="card-head"><h2>${esc(title)}</h2></div><div class="empty">${ICONS.inbox}No scouting logged yet.</div></section>`;
+  if (!entries.length) return `<section class="card"><div class="card-head"><h2>${esc(title)}</h2></div><div class="empty">${ICONS.inbox}No daily metrics logged yet.</div></section>`;
   return `
     <section class="card">
       <div class="card-head"><h2>${esc(title)}</h2><span class="sub">Last 60 days</span></div>
@@ -1716,7 +1719,7 @@ function scoutingHistory(entries, title = 'History') {
 }
 
 async function renderMyScouting() {
-  setTitle('Scouting', 'Log your outreach and learning every day');
+  setTitle('Daily metrics', 'Log your outreach and learning every day');
   const data = await api('/api/me/scouting');
   const yesterday = shiftDay(data.today, -1);
   const t = data.entries.find((e) => e.date === data.today);
@@ -1727,7 +1730,7 @@ async function renderMyScouting() {
   app.innerHTML = `
     <div class="grid">
       <div class="s7"><section class="card">
-        <div class="card-head"><h2>Today's scouting</h2>${status}</div>
+        <div class="card-head"><h2>Today's metrics</h2>${status}</div>
         <p class="muted" style="margin:-8px 0 14px;font-size:13px">${esc(prettyDay(data.today, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
         ${minRow(ICONS.dm, 'dm', 'Scouting messages', v.dms, data.minimum.dms)}
         ${minRow(ICONS.post, 'post', 'Social media posts', v.posts, data.minimum.posts)}
@@ -1738,23 +1741,23 @@ async function renderMyScouting() {
           <span>${ICONS.spark} Optimisation <b>${v.optimised ? 'done' : '—'}</b></span>
           ${v.orders ? `<span>${ICONS.bag} Orders: <b>${esc(v.orders)}</b></span>` : ''}
         </div>
-        <button type="button" class="btn block big-log" id="log-today">${ICONS.plus} ${t ? 'Update today’s scouting' : 'Log today’s scouting'}</button>
-        <button type="button" class="link-btn" id="log-yesterday" style="margin:12px auto 0;display:flex">${y ? 'Edit yesterday’s scouting' : 'Forgot yesterday? Log it here'}</button>
+        <button type="button" class="btn block big-log" id="log-today">${ICONS.plus} ${t ? 'Update today’s metrics' : 'Log today’s metrics'}</button>
+        <button type="button" class="link-btn" id="log-yesterday" style="margin:12px auto 0;display:flex">${y ? 'Edit yesterday’s metrics' : 'Forgot yesterday? Log it here'}</button>
       </section></div>
       <div class="s5">${scoutingStatsCard(data)}</div>
-      <div class="s12">${scoutingHistory(data.entries, 'Your scouting history')}</div>
+      <div class="s12">${scoutingHistory(data.entries, 'Your daily metrics history')}</div>
     </div>`;
   app.querySelector('#log-today').addEventListener('click', () => openScoutingForm(data, data.today, renderMyScouting));
   app.querySelector('#log-yesterday').addEventListener('click', () => openScoutingForm(data, yesterday, renderMyScouting));
 }
 
-// The scouting form, in a pop-up (a bottom sheet on phones).
+// The daily metrics form, in a pop-up (a bottom sheet on phones).
 function openScoutingForm(data, day, onSaved) {
   const entry = data.entries.find((e) => e.date === day) || { dms: '', posts: '', engagements: '', responses: '', optimised: false, orders: '', podcasts: [], screenshots: [], upworkProposals: '', upworkNotes: '', fiverrOffers: '', fiverrNotes: '', watchedPodcast: null, podcastLesson: '' };
   const dayPodcast = data.podcastOn?.[day];
   const isToday = day === data.today;
   const { el, close } = openModal(
-    isToday ? 'Today’s scouting' : 'Yesterday’s scouting',
+    isToday ? 'Today’s metrics' : 'Yesterday’s metrics',
     `<p class="muted" style="margin:-10px 0 14px;font-size:13px">${esc(prettyDay(day, { weekday: 'long', day: 'numeric', month: 'long' }))}${data.entries.some((e) => e.date === day) ? ' · already saved — you can update it' : ''}</p>
      <div class="min-note">${ICONS.target}<span>Daily minimum: <b>${data.minimum.dms} messages</b>, <b>${data.minimum.engagements} comments</b>, <b>${data.minimum.posts} posts</b></span></div>
      <form id="scout">
@@ -1805,7 +1808,7 @@ function openScoutingForm(data, day, onSaved) {
        <div id="pods"></div>
        <button type="button" class="btn soft small" id="add-pod">${ICONS.plus} Add podcast</button>
        <div class="error" style="margin-top:12px"></div>
-       <div class="sheet-actions"><button type="button" class="btn outline" data-close>Cancel</button><button class="btn" type="submit">Save scouting</button></div>
+       <div class="sheet-actions"><button type="button" class="btn outline" data-close>Cancel</button><button class="btn" type="submit">Save metrics</button></div>
      </form>`,
     { sheet: true, sticky: true },
   );
@@ -1906,13 +1909,13 @@ function openScoutingForm(data, day, onSaved) {
     });
     const met = ['dms', 'posts', 'engagements'].every((k) => Number(d[k]) >= data.minimum[k]);
     close();
-    toast(met ? 'Scouting saved — minimum met 💪' : 'Saved — still below the daily minimum');
+    toast(met ? 'Daily metrics saved — minimum met 💪' : 'Saved — still below the daily minimum');
     onSaved();
   });
 }
 
 async function renderScoutingBoard() {
-  setTitle('Scouting', "Your team's daily outreach");
+  setTitle('Daily metrics', "Your team's daily outreach");
   const data = await api('/api/admin/scouting');
   const logged = data.members.filter((m) => m.today).length;
   const rows = data.members
@@ -1976,7 +1979,7 @@ async function renderScoutingBoard() {
 
 async function renderMemberScouting(id) {
   const data = await api(`/api/admin/members/${id}/scouting`);
-  setTitle(`${data.member.displayName} · Scouting`, data.member.username ? '@' + data.member.username : '');
+  setTitle(`${data.member.displayName} · Daily metrics`, data.member.username ? '@' + data.member.username : '');
   app.innerHTML = `
     <a class="link-btn" href="#/scouting">${ICONS.left} Back to team board</a>
     <div class="grid">
@@ -2026,12 +2029,12 @@ function myScoutingCard(data) {
   const status = !t ? '<span class="pill declined">Not logged</span>' : t.metMinimum ? '<span class="pill active">Minimum met</span>' : '<span class="pill pending">Below minimum</span>';
   return `
     <section class="card">
-      <div class="card-head"><h2>Today's scouting</h2>${status}</div>
+      <div class="card-head"><h2>Today's metrics</h2>${status}</div>
       ${minRow(ICONS.dm, 'dm', 'Scouting messages', v.dms, data.minimum.dms)}
       ${minRow(ICONS.post, 'post', 'Posts', v.posts, data.minimum.posts)}
       ${minRow(ICONS.heartSm, 'eng', 'Scouting comments', v.engagements, data.minimum.engagements)}
       <div class="ds-foot"><span>🔥 <b>${data.streak}</b> day streak</span><span>Minimum met <b>${data.week.metDays}/7</b> days</span><span>${ICONS.reply} <b>${v.responses}</b> response${v.responses === 1 ? '' : 's'}</span><span>${ICONS.mic} <b>${v.podcasts.length}</b> podcast${v.podcasts.length === 1 ? '' : 's'} today</span></div>
-      <button type="button" class="btn ${t ? 'soft' : ''} block" id="log-scout">${t ? 'Update today’s scouting' : 'Log today’s scouting'}</button>
+      <button type="button" class="btn ${t ? 'soft' : ''} block" id="log-scout">${t ? 'Update today’s metrics' : 'Log today’s metrics'}</button>
     </section>`;
 }
 
@@ -2040,7 +2043,7 @@ function teamScoutingCard(data) {
   const met = data.members.filter((m) => m.today?.metMinimum).length;
   return `
     <section class="card">
-      <div class="card-head"><h2>Team scouting today</h2><a class="link-btn" href="#/scouting">Board</a></div>
+      <div class="card-head"><h2>Team daily metrics today</h2><a class="link-btn" href="#/scouting">Board</a></div>
       <div class="ds-summary"><div><b>${logged}/${data.members.length}</b><small>logged</small></div><div><b class="pos">${met}</b><small>hit the minimum</small></div></div>
       ${
         data.members.length
@@ -2379,7 +2382,7 @@ async function fillPushPrompt() {
         ${
           status === 'install'
             ? '<p>On iPhone, first add the app to your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Prime Team from there, then turn on notifications on the Account page.</p>'
-            : '<p>Approvals, payments, announcements and scouting reminders will pop up like a normal app notification.</p><button type="button" class="btn small" id="push-on" style="margin-top:10px">Turn on notifications</button>'
+            : '<p>Approvals, payments, announcements and daily metrics reminders will pop up like a normal app notification.</p><button type="button" class="btn small" id="push-on" style="margin-top:10px">Turn on notifications</button>'
         }
       </div>
       <button type="button" class="icon-btn flat" id="push-close" title="Close" aria-label="Close">${ICONS.x}</button>
@@ -2409,8 +2412,8 @@ async function fillPushCard() {
   const status = await pushApi.status();
   const pill = { on: ['active', 'On'], blocked: ['declined', 'Blocked'] }[status] || ['pending', 'Off'];
   const text = {
-    on: 'This device gets a notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening scouting reminder. Tap one to open the app.',
-    off: 'Get a phone notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening scouting reminder.',
+    on: 'This device gets a notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening daily metrics reminder. Tap one to open the app.',
+    off: 'Get a phone notification when something needs you: fund requests, approvals and payments, announcements, goal comments and the evening daily metrics reminder.',
     blocked: 'Notifications are blocked for this site. Allow them in your phone or browser settings (site settings → Notifications), then come back here.',
     install: 'On iPhone, notifications work once the app is on your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, open Prime Team from your Home Screen and sign in, then turn notifications on here.',
     unsupported: "This browser can't show notifications. On Android use Chrome; on iPhone add the app to your Home Screen.",
@@ -2618,7 +2621,7 @@ async function renderIncentivesAdmin() {
         <div class="card-head"><h2>New incentive</h2><span class="sub">Everyone gets a notification · award it to whoever achieves it</span></div>
         <form id="inc-form">
           <div class="row2">
-            <label>Name <input name="title" maxlength="80" required placeholder="e.g. Scouting machine"></label>
+            <label>Name <input name="title" maxlength="80" required placeholder="e.g. Outreach machine"></label>
             <label>Reward <input name="reward" maxlength="80" required placeholder="e.g. ₦20,000 bonus"></label>
           </div>
           <label>What has to be achieved <textarea name="goal" rows="2" maxlength="300" required placeholder="e.g. Close 3 new clients and post every day this month"></textarea></label>
@@ -2776,6 +2779,78 @@ function openAwardForm(inc, userId, name) {
     close();
     toast(`Awarded — ${first} has been notified`);
     renderIncentivesAdmin();
+  });
+}
+
+// --- my whys -----------------------------------------------------------------
+
+async function renderWhys(tab = 'mine') {
+  const isAdmin = state.info.user.role === 'admin';
+  setTitle('My whys', tab === 'team' ? "Why your team is doing this" : 'Why you are doing this business');
+  const tabs = isAdmin
+    ? `<div class="lib-tabs seg"><a href="#/whys" class="${tab === 'mine' ? 'on' : ''}">${ICONS.flame} My whys</a><a href="#/whys/team" class="${tab === 'team' ? 'on' : ''}">${ICONS.team} Team whys</a></div>`
+    : '';
+  if (tab === 'team') {
+    const { members } = await api('/api/admin/whys');
+    app.innerHTML = `${tabs}
+      <div class="whys-team">${
+        members.length
+          ? members
+              .map((m) => {
+                const filled = m.whys.filter(Boolean);
+                return `<section class="card">
+                <div class="card-head"><div class="person">${avatar(m, 'sm blue')}<div><strong>${esc(m.name)}</strong><div class="sub">${m.updatedAt ? `Updated ${esc(formatDateTime(m.updatedAt))}` : 'Not written yet'}</div></div></div><span class="pill ${filled.length === 5 ? 'active' : filled.length ? 'pending' : 'muted-pill'}">${filled.length}/5</span></div>
+                ${
+                  filled.length || m.more
+                    ? `<ol class="whys-read">${m.whys.map((w, i) => (w ? `<li><span class="why-num">${i + 1}</span><p>${esc(w)}</p></li>` : '')).join('')}</ol>${m.more ? `<div class="why-more-read"><b>More</b><p>${esc(m.more)}</p></div>` : ''}`
+                    : '<p class="muted" style="margin:0">They haven\'t written their whys yet.</p>'
+                }
+              </section>`;
+              })
+              .join('')
+          : `<section class="card"><div class="empty">${ICONS.team}No members yet.</div></section>`
+      }</div>`;
+    return;
+  }
+  const w = await api('/api/me/whys');
+  const prompts = [
+    'e.g. To give my family a better life',
+    'e.g. To be financially free by 30',
+    'e.g. To prove to myself I can build something',
+    'e.g. To help others the way I was helped',
+    'e.g. To have the freedom to travel',
+  ];
+  app.innerHTML = `${tabs}
+    <section class="card whys-card">
+      <div class="whys-intro">${ICONS.flame}<div><h2>Why do you want to do this business?</h2><p class="muted">Write your five biggest reasons. Come back and read them on the hard days.</p></div></div>
+      <form id="whys-form">
+        <div class="whys">${w.whys
+          .map(
+            (text, i) => `<label class="why-box"><span class="why-num">${i + 1}</span>
+              <textarea name="why${i}" rows="2" maxlength="500" placeholder="${esc(prompts[i])}">${esc(text)}</textarea></label>`,
+          )
+          .join('')}</div>
+        <label class="why-more">Anything more you want to write? <span class="muted">(optional)</span>
+          <textarea name="more" rows="5" maxlength="3000" placeholder="Your story, your goals, what success looks like for you…">${esc(w.more)}</textarea></label>
+        <div class="error"></div>
+        <div class="whys-foot"><span class="muted" id="whys-saved">${w.updatedAt ? `Last saved ${esc(formatDateTime(w.updatedAt))}` : ''}</span><button class="btn" type="submit">${ICONS.check} Save my whys</button></div>
+      </form>
+      ${isAdmin ? '' : '<p class="muted lock-note" style="margin:14px 0 0;font-size:12px">Only you and your team lead can see this.</p>'}
+    </section>`;
+  const form = app.querySelector('#whys-form');
+  // Each box grows with what's written in it.
+  form.querySelectorAll('textarea').forEach((t) => {
+    const fit = () => {
+      t.style.height = 'auto';
+      t.style.height = `${t.scrollHeight + 2}px`;
+    };
+    t.addEventListener('input', fit);
+    fit();
+  });
+  onSubmit(form, async (d) => {
+    const saved = await api('/api/me/whys', { method: 'PUT', body: { whys: [0, 1, 2, 3, 4].map((i) => d[`why${i}`] || ''), more: d.more || '' } });
+    app.querySelector('#whys-saved').textContent = `Last saved ${formatDateTime(saved.updatedAt)}`;
+    toast('Your whys are saved 🔥');
   });
 }
 
@@ -2980,7 +3055,7 @@ async function renderPodcasts() {
                 .join('')}</div>`
             : '<p class="muted" style="margin:0">No active members yet.</p>'
         }
-        <p class="muted" style="margin:12px 0 0;font-size:12px">Members answer this in their daily scouting checklist.</p>
+        <p class="muted" style="margin:12px 0 0;font-size:12px">Members answer this in their daily metrics checklist.</p>
       </section></div>`
           : ''
       }
