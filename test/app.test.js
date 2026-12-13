@@ -1147,7 +1147,9 @@ scenario('scouting checklist: screenshots, Upwork and Fiverr, and whether they w
   const shot1 = 'https://abc123.public.blob.vercel-storage.com/scouting/day-1-a.jpg';
   const shot2 = 'https://abc123.public.blob.vercel-storage.com/scouting/day-2-b.jpg';
   const base_ = { dms: 30, posts: 2, engagements: 20, responses: 3 };
-  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: base_ })).status, 400); // a screenshot is needed
+  // No messages sent: no screenshot needed (e.g. only the podcast to report).
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { dms: 0, posts: 0, engagements: 0, responses: 0 } })).status, 200);
+  assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: base_ })).status, 400); // messages sent: a screenshot is needed
   assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: ['https://evil.example/x.jpg'] } })).status, 400);
   assert.equal((await ada(`/api/me/scouting/${today}`, { method: 'PUT', body: { ...base_, screenshots: [shot1], upworkProposals: -1 } })).status, 400);
 

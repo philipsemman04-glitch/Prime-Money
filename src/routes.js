@@ -778,7 +778,8 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const shots = Array.isArray(req.body?.screenshots) ? req.body.screenshots.map(String) : [];
     if (shots.length > 10) return res.status(400).json({ error: 'Up to 10 screenshots per day.' });
     if (shots.some((u) => !isBlobUrl(u) || !new URL(u).pathname.startsWith('/scouting/'))) return res.status(400).json({ error: 'Upload the screenshots again.' });
-    if (blob.enabled && !shots.length) return res.status(400).json({ error: 'Attach at least one screenshot of the messages you sent.' });
+    // Only needed as proof when they say they sent scouting messages.
+    if (blob.enabled && dms > 0 && !shots.length) return res.status(400).json({ error: `You sent ${dms} scouting message${dms === 1 ? '' : 's'} — attach at least one screenshot of them (or set messages to 0).` });
     // Upwork and Fiverr activity.
     const upworkProposals = count(req.body?.upworkProposals ?? 0);
     const fiverrOffers = count(req.body?.fiverrOffers ?? 0);

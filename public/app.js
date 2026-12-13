@@ -1776,7 +1776,7 @@ function openScoutingForm(data, day, onSaved) {
            <span class="opt-check"><input name="optimised" type="checkbox" ${entry.optimised ? 'checked' : ''}><span>Done</span></span></label>
        </div>
        <div class="card-head" style="margin:8px 0 6px"><h2 style="font-size:15px">${ICONS.image} Screenshots of your messages</h2></div>
-       <p class="muted" style="margin:0 0 10px;font-size:13px">Attach screenshots of the DMs you sent${isToday ? ' today' : ''} — at least one.</p>
+       <p class="muted" style="margin:0 0 10px;font-size:13px">If you sent any scouting messages${isToday ? ' today' : ''}, attach at least one screenshot of them. No messages? You can skip this.</p>
        <div class="shots" id="shots"></div>
        <label class="btn soft small shot-add">${ICONS.plus} Add screenshots<input type="file" accept="image/*" multiple id="shot-input" hidden></label>
 
@@ -1897,6 +1897,7 @@ function openScoutingForm(data, day, onSaved) {
       lesson: r.querySelector('.p-lesson').value,
     }));
     if (uploading) throw new Error('Wait for the screenshots to finish uploading.');
+    if (Number(d.dms) > 0 && !shots.length) throw new Error(`You sent ${d.dms} scouting message${Number(d.dms) === 1 ? '' : 's'} — attach at least one screenshot of them (or set messages to 0).`);
     if (dayPodcast && !watched) throw new Error(`Answer the podcast question: did you watch ${isToday ? "today's" : "yesterday's"} podcast?`);
     await api(`/api/me/scouting/${day}`, {
       method: 'PUT',
