@@ -20,8 +20,8 @@ function scenario(name, fn) {
   }
 }
 
-async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob, clock, fetchVideoInfo = async () => null } = {}) {
-  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false }, reminderGapMs: 0, fetchVideoInfo, ...(clock ? { clock } : {}) });
+async function startServer(makeStore, { fetchLiveRate = async () => 1500, notifier, pusher, cronSecret, blob, clock, fetchVideoInfo = async () => null, podcastPlan = [] } = {}) {
+  const app = createApp(makeStore(), { sessionSecret: 'test-secret', fetchLiveRate, cronSecret, ...(notifier ? { notifier } : {}), ...(pusher ? { pusher } : {}), blob: blob || { enabled: false }, reminderGapMs: 0, fetchVideoInfo, podcastPlan, ...(clock ? { clock } : {}) });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -1222,6 +1222,48 @@ scenario('yearly goals: eight categories per year; ticked off over the year; the
   assert.equal((await ada(`/api/admin/yearly-goals?year=${year}`)).status, 403);
   const team = (await admin(`/api/admin/yearly-goals?year=${year}`)).body.members;
   assert.deepEqual(team.map((m) => [m.name, m.total, m.done]), [['Ada Obi', 2, 1]]);
+});
+
+scenario('podcast plan: podcasts planned ahead appear on their day, are announced once, and can be removed', async (t, makeStore) => {
+  const pushes = [];
+  const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push(payload); return { sent: true }; } };
+  let now = new Date('2026-12-17T08:00:00Z'); // Thursday 09:00 in Lagos
+  const podcastPlan = [
+    { id: 'a', date: '2026-12-17', videoId: 'oZKGihL-Wr0', title: 'How To Become The Greatest Sales Person In The World', channel: 'Myron Golden', duration: 714 },
+    { id: 'b', date: '2026-12-19', videoId: 'NTCl4_BbTR4', title: 'Selling Without Selling', channel: 'Myron Golden', duration: 764 },
+  ];
+  const { base, close } = await startServer(makeStore, { pusher, podcastPlan, clock: () => now, fetchVideoInfo: async () => ({ views: 431725 }) });
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  await ada('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/ada', keys } } });
+
+  let mine = (await ada('/api/podcasts')).body;
+  assert.deepEqual(mine.days.map((d) => [d.date, d.items[0].title, d.items[0].duration, d.items[0].views]), [['2026-12-17', 'How To Become The Greatest Sales Person In The World', 714, 431725]]);
+  assert.deepEqual((await admin('/api/podcasts')).body.upcoming, []); // future ones come with the scheduler
+  // The checklist asks about it too.
+  assert.equal((await ada('/api/me/scouting')).body.podcastOn['2026-12-17'][0].title, 'How To Become The Greatest Sales Person In The World');
+
+  // The scheduler announces today's once.
+  let r = await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json());
+  assert.equal(r.podcastAnnounced, 1);
+  assert.equal(pushes.filter((p) => p.title.startsWith("🎧 Today's podcast is up")).length, 1);
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).podcastAnnounced, 0);
+  assert.deepEqual((await admin('/api/podcasts')).body.upcoming.map((d) => d.date), ['2026-12-19']);
+
+  // Saturday: the next one shows straight away, but is announced from 7:00.
+  now = new Date('2026-12-19T03:00:00Z'); // 04:00 in Lagos
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).podcastAnnounced, 0);
+  now = new Date('2026-12-19T06:00:00Z'); // 07:00 in Lagos
+  mine = (await ada('/api/podcasts')).body;
+  assert.deepEqual(mine.days.map((d) => d.date), ['2026-12-19']);
+  assert.equal((await fetch(`${base}/api/cron/todo-reminders`).then((x) => x.json())).podcastAnnounced, 1);
+  assert.equal(pushes.filter((p) => p.title.startsWith("🎧 Today's podcast is up")).length, 2);
+
+  // Removing a planned podcast keeps it removed.
+  const id = mine.days[0].items[0].id;
+  assert.equal((await admin(`/api/admin/podcasts/2026-12-19/${id}`, { method: 'DELETE' })).status, 200);
+  assert.deepEqual((await ada('/api/podcasts')).body.days, []);
 });
 
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {

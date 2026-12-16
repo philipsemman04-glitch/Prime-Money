@@ -323,7 +323,7 @@ async function youtubeInfo(id) {
   return Object.keys(info).length ? info : null;
 }
 
-function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo } = {}) {
+function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo, podcastPlan = require('../data/podcast-plan.json') } = {}) {
   if (!sessionSecret) throw new Error('sessionSecret is required');
   const app = express();
 
@@ -412,6 +412,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const min = await scoutingMinimum();
     // The podcast posted for today and yesterday (the days that can be logged),
     // so the checklist can ask whether they watched it.
+    await applyPodcastPlan();
     const podcastOn = {};
     for (const d of [today, addDays(today, -1)]) {
       const list = await loadPodcasts(d);
@@ -1500,7 +1501,68 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     thumbnail: `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`,
   });
 
+  // Podcasts planned ahead in data/podcast-plan.json are added to their day once
+  // (a "podcast_plan:<id>" setting remembers it), and then behave like ones the
+  // admin posted: they can be removed, and members see each on its day only.
+  // Opening the app adds only what's due by today (fast); the scheduler adds
+  // the rest ahead of time so the admin sees them under "Scheduled".
+  let planApplied = false;
+  async function applyPodcastPlan({ all = false } = {}) {
+    if (planApplied || !podcastPlan.length) return;
+    const today = dayIn(clock());
+    const done = new Set((await store.listSettings('podcast_plan:')).map((r) => r.key.slice('podcast_plan:'.length)));
+    const due = podcastPlan.filter((p) => !done.has(p.id) && isDay(p.date) && /^[A-Za-z0-9_-]{11}$/.test(p.videoId || '') && (all || p.date <= today));
+    if (!due.length) {
+      if (all || podcastPlan.every((p) => done.has(p.id))) planApplied = true;
+      return;
+    }
+    const infos = await Promise.all(due.map((p) => fetchVideoInfo(p.videoId).catch(() => null)));
+    for (const [i, p] of due.entries()) {
+      const list = await loadPodcasts(p.date);
+      if (!list.some((x) => x.videoId === p.videoId)) {
+        const info = infos[i] || {};
+        list.push({
+          id: auth.randomToken().slice(0, 10),
+          videoId: p.videoId,
+          title: p.title || info.title || 'YouTube video',
+          channel: p.channel || info.channel || '',
+          channelAvatar: info.channelAvatar || null,
+          duration: p.duration || info.duration || null,
+          views: info.views ?? null,
+          publishedAt: info.publishedAt || null,
+          embeddable: info.embeddable !== false,
+          detailsTried: true,
+          note: p.note || '',
+          addedAt: new Date().toISOString(),
+          planned: true,
+        });
+        await store.setSetting(podcastKey(p.date), JSON.stringify(list));
+      }
+      await store.setSetting(`podcast_plan:${p.id}`, p.date);
+    }
+    if (all) planApplied = true;
+  }
+
+  // Tell the team when a day's podcast (planned ahead) becomes today's. Run by
+  // the same scheduler as the to-do reminders; posting today's sends it at once.
+  async function announceTodaysPodcast() {
+    const today = dayIn(clock());
+    if (timeIn(clock()) < '07:00') return 0; // not in the middle of the night
+    const list = await loadPodcasts(today);
+    // Older posts have no "announced" mark: they were announced when posted.
+    const fresh = list.filter((p) => (p.planned ? !p.announced : p.announced === false));
+    if (!fresh.length) return 0;
+    for (const p of fresh) p.announced = true;
+    await store.setSetting(podcastKey(today), JSON.stringify(list));
+    const everyone = (await store.listUsers()).filter((u) => u.role !== 'admin' && u.status === 'active').map((u) => u.id);
+    const speaker = speakerFor(today, await podcastRotation());
+    const first = fresh[0];
+    await pushTo(everyone, { title: `🎧 Today's podcast is up · ${speaker}`, body: `${first.title}${first.channel ? ` · ${first.channel}` : ''}`, url: '/#/podcast', tag: `podcast-${today}` });
+    return fresh.length;
+  }
+
   app.get('/api/podcasts', requireUser, async (req, res) => {
+    await applyPodcastPlan();
     const today = dayIn(clock());
     let rows = await store.listSettings('podcast:');
     // Podcasts posted before the card showed length, views etc.: look them up once.
@@ -1594,6 +1656,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       detailsTried: true,
       note,
       addedAt: new Date().toISOString(),
+      announced: date === today,
     };
     list.push(item);
     await store.setSetting(podcastKey(date), JSON.stringify(list));
@@ -1877,6 +1940,8 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
   app.all('/api/cron/todo-reminders', async (req, res) => {
     if (clock().getTime() - lastTodoRun < reminderGapMs) return res.json({ skipped: 'ran moments ago' });
     lastTodoRun = clock().getTime();
+    await applyPodcastPlan({ all: true });
+    const podcastAnnounced = await announceTodaysPodcast().catch((err) => (console.error('Podcast announcement failed:', err.message), 0));
     const today = dayIn(clock());
     const now = timeIn(clock());
     const nowMin = Number(now.slice(0, 2)) * 60 + Number(now.slice(3));
@@ -1914,7 +1979,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       }
     }
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ date: today, time: now, sent });
+    res.json({ date: today, time: now, sent, podcastAnnounced });
   });
 
   app.delete('/api/me/todos/:id', requireUser, async (req, res) => {
