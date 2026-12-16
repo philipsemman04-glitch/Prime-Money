@@ -323,7 +323,7 @@ async function youtubeInfo(id) {
   return Object.keys(info).length ? info : null;
 }
 
-function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo, podcastPlan = require('../data/podcast-plan.json') } = {}) {
+function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo, podcastPlan = require('./podcast-plan.json') } = {}) {
   if (!sessionSecret) throw new Error('sessionSecret is required');
   const app = express();
 
