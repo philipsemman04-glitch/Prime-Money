@@ -465,7 +465,89 @@ async function boot() {
   state.info = await api('/api/state');
   route();
   finishIntro();
-  if (state.info.user) refreshPushDevice();
+  if (state.info.user) {
+    refreshPushDevice();
+    scheduleGoalReminder();
+  }
+}
+
+// --- goal reminder ("ad") -----------------------------------------------------
+// When someone opens the app, once the welcome animation is gone, a card asks
+// "Are you still working towards your goals?" with a few unfinished monthly and
+// yearly goals (tick them off right there). Once per app visit, at most every
+// 30 minutes.
+function scheduleGoalReminder() {
+  try {
+    if (sessionStorage.getItem('pm_goal_ad')) return;
+    if (Date.now() - Number(localStorage.getItem('pm_goal_ad_at') || 0) < 30 * 60000) return;
+  } catch {}
+  const started = Date.now();
+  const wait = setInterval(() => {
+    if (document.getElementById('intro') && Date.now() - started < 15000) return;
+    clearInterval(wait);
+    showGoalReminder().catch(() => {});
+  }, 300);
+}
+
+async function showGoalReminder() {
+  // Not over another pop-up, or on the goals pages themselves.
+  if (document.getElementById('modal-root').children.length || location.hash.startsWith('#/goals') || location.hash.startsWith('#/invite')) return;
+  const month = new Date().toISOString().slice(0, 7);
+  const year = new Date().getFullYear();
+  const [monthly, yearly] = await Promise.all([api(`/api/me/goals?month=${month}`).catch(() => null), api(`/api/me/yearly-goals?year=${year}`).catch(() => null)]);
+  if (!monthly && !yearly) return;
+  try {
+    sessionStorage.setItem('pm_goal_ad', '1');
+    localStorage.setItem('pm_goal_ad_at', String(Date.now()));
+  } catch {}
+  const isAdmin = state.info.user.role === 'admin';
+  const mine = (path) => (isAdmin ? `${path}/mine` : path);
+  const openM = (monthly?.goals || []).filter((g) => !g.done).map((g) => ({ kind: 'm', id: g.id, text: g.text, tag: 'This month', icon: '🎯' }));
+  const openY = (yearly?.categories || []).flatMap((c) => c.goals.filter((g) => !g.done).map((g) => ({ kind: 'y', id: g.id, text: g.text, tag: `${year} · ${c.label.replace(/ goals$/i, '')}`, icon: YEAR_CAT_META[c.key]?.icon || '⭐' })));
+  // A few at random, mixing this month's and the year's.
+  const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+  const picks = shuffle([...shuffle(openM).slice(0, 2), ...shuffle(openY).slice(0, 2)]).slice(0, 3);
+  const mTotal = monthly?.goals?.length || 0;
+  const mDone = (monthly?.goals || []).filter((g) => g.done).length;
+  const noMonthly = !mTotal;
+  const first = state.info.user.displayName.split(' ')[0];
+
+  let body;
+  if (!picks.length && noMonthly && !(yearly?.total)) {
+    body = `<p class="gad-lead">You haven't set any goals yet, ${esc(first)}. People who write their goals down are far more likely to reach them.</p>
+      <div class="gad-acts"><a class="btn block" href="#${mine('/goals')}" data-gad-go>${ICONS.target} Set my goals</a><button type="button" class="btn soft block" data-close>Later</button></div>`;
+  } else if (!picks.length) {
+    body = `<p class="gad-lead">Every goal you've set is ticked off — amazing work, ${esc(first)}! 🎉 Time to set some new ones?</p>
+      <div class="gad-acts"><a class="btn block" href="#${mine('/goals/yearly')}" data-gad-go>${ICONS.flag} Add new goals</a><button type="button" class="btn soft block" data-close>Later</button></div>`;
+  } else {
+    body = `<p class="gad-lead">${esc(first)}, remember what you set out to do${mTotal ? ` — <b>${mDone} of ${mTotal}</b> monthly goals done so far` : ''}:</p>
+      <ul class="gad-goals">${picks
+        .map(
+          (g) => `<li><span class="gad-ico">${g.icon}</span><span class="gad-text"><b>${esc(g.text)}</b><small>${esc(g.tag)}</small></span>
+          <button type="button" class="gad-tick" data-gad-tick="${g.kind}|${esc(g.id)}" aria-label="Mark as done">${ICONS.check}</button></li>`,
+        )
+        .join('')}</ul>
+      ${noMonthly ? `<p class="gad-note">You haven't set goals for ${esc(monthLabel(month))} yet.</p>` : ''}
+      <div class="gad-acts"><button type="button" class="btn block" data-close>Yes, I'm on it 💪</button><a class="btn soft block" href="#${mine('/goals')}" data-gad-go>See my goals</a></div>`;
+  }
+  const { el, close } = openModal('', `<div class="gad"><div class="gad-badge">${ICONS.flame}</div><h2 class="gad-title">Are you still working towards your goals?</h2>${body}</div>`, { sheet: true });
+  el.closest('.overlay').classList.add('gad-overlay');
+  el.querySelectorAll('[data-gad-go]').forEach((a) => a.addEventListener('click', () => close()));
+  el.querySelectorAll('[data-gad-tick]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const [kind, id] = b.dataset.gadTick.split('|');
+      b.disabled = true;
+      try {
+        if (kind === 'm') await api(`/api/me/goals/${id}`, { method: 'PATCH', body: { done: true } });
+        else await api(`/api/me/yearly-goals/${year}/${id}`, { method: 'PATCH', body: { done: true } });
+        b.closest('li').classList.add('done');
+        toast('Goal achieved 🎉 Keep going!');
+      } catch (err) {
+        b.disabled = false;
+        toast(err.message);
+      }
+    }),
+  );
 }
 
 // Opening animation (markup in index.html): once the app is ready, greet the

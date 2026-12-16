@@ -1006,3 +1006,29 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .goal-who a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 13px; color: var(--muted); text-decoration: none; }
 .goal-who a.on { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(11, 22, 48, 0.12); }
 .goal-who svg { width: 15px; height: 15px; }
+
+/* ---------- goal reminder ("are you still working towards your goals?") ---------- */
+.gad-overlay .modal { padding-top: 14px; }
+.gad-overlay .modal-head h2:empty { visibility: hidden; }
+.gad-overlay .modal-head { margin-bottom: 0; }
+.gad { text-align: center; padding: 0 2px 6px; }
+.gad-badge { width: 64px; height: 64px; margin: -8px auto 12px; border-radius: 20px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #f0a92a, #e5484d); box-shadow: 0 12px 26px -8px rgba(229, 72, 77, 0.6); animation: gad-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.gad-badge svg { width: 32px; height: 32px; }
+@keyframes gad-pop { from { transform: scale(0.4) rotate(-12deg); opacity: 0; } }
+.gad-title { margin: 0 0 8px; font-size: 22px; line-height: 1.25; color: var(--navy); }
+.gad-lead { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+.gad-lead b { color: var(--navy); }
+.gad-goals { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; text-align: left; }
+.gad-goals li { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 16px; background: var(--surface-2); transition: opacity 0.2s; }
+.gad-goals li.done { opacity: 0.55; }
+.gad-goals li.done b { text-decoration: line-through; }
+.gad-ico { font-size: 22px; flex: none; }
+.gad-text { flex: 1; min-width: 0; }
+.gad-text b { display: block; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.gad-text small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.gad-tick { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #c9d2e3; background: #fff; color: #c9d2e3; display: grid; place-items: center; cursor: pointer; }
+.gad-tick svg { width: 18px; height: 18px; }
+.gad-tick:hover { border-color: #12a150; color: #12a150; }
+.gad-goals li.done .gad-tick { background: #12a150; border-color: #12a150; color: #fff; }
+.gad-note { margin: -4px 0 14px; font-size: 13px; color: var(--expense); font-weight: 600; }
+.gad-acts { display: grid; gap: 8px; }
