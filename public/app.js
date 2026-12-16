@@ -129,6 +129,7 @@ const ICONS = {
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 14),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 13),
   image: svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),
+  flag: svg('<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>'),
   flame: svg('<path d="M12 22c4 0 7-2.7 7-7 0-3-1.6-5.4-3.4-7.4-.4 2-1.6 3.4-3.1 3.9.6-3.3-.8-6.6-3.5-8.5.2 3-1.4 5.1-3 7C4.6 11.6 5 13.4 5 15c0 4.3 3 7 7 7z"/>'),
   todo: svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>'),
   trophy: svg('<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/>'),
@@ -515,6 +516,7 @@ function route() {
   if (scoutMember && user.role === 'admin') return renderMemberScouting(scoutMember[1]);
   if (hash === '#/scouting') return user.role === 'admin' ? renderScoutingBoard() : renderMyScouting();
   if (hash === '#/goals') return user.role === 'admin' ? renderGoalsBoard() : renderMyGoals();
+  if (hash === '#/goals/yearly') return user.role === 'admin' ? renderYearGoalsBoard() : renderMyYearGoals();
   if (hash === '#/todo') return renderTodos();
   if (hash === '#/podcast') return renderPodcasts();
   if (hash === '#/whys' || hash === '#/whys/team') return renderWhys(hash === '#/whys/team' && user.role === 'admin' ? 'team' : 'mine');
@@ -2115,6 +2117,142 @@ function bindGoalChecks(rerender) {
   );
 }
 
+// Monthly / Yearly switch at the top of the Goals pages.
+const goalTabs = (tab) =>
+  `<div class="lib-tabs seg"><a href="#/goals" class="${tab === 'monthly' ? 'on' : ''}">${ICONS.target} Monthly goals</a><a href="#/goals/yearly" class="${tab === 'yearly' ? 'on' : ''}">${ICONS.flag} Yearly goals</a></div>`;
+
+const YEAR_CAT_META = {
+  business: { icon: '💼', c: '#2b5ce6' },
+  personal: { icon: '🌱', c: '#12a46a' },
+  event: { icon: '🎉', c: '#e5487a' },
+  financial: { icon: '💰', c: '#e0ad3c' },
+  health: { icon: '💪', c: '#ef6b3a' },
+  academic: { icon: '🎓', c: '#7c5ce6' },
+  relationship: { icon: '❤️', c: '#e5484d' },
+  spiritual: { icon: '🙏', c: '#0ea5b7' },
+};
+state.goalYear = new Date().getFullYear();
+const yearNav = (year) => {
+  const now = new Date().getFullYear();
+  return `<div class="month-nav"><button type="button" data-year="-1" ${year <= now - 1 ? 'disabled' : ''} aria-label="Previous year">${ICONS.left}</button><b>${year}</b><button type="button" data-year="1" ${year >= now + 1 ? 'disabled' : ''} aria-label="Next year">${ICONS.right}</button></div>`;
+};
+const bindYearNav = (rerender) =>
+  app.querySelectorAll('[data-year]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.goalYear += Number(b.dataset.year);
+      rerender();
+    }),
+  );
+
+async function renderMyYearGoals() {
+  const year = state.goalYear;
+  setTitle('Goals', `Your goals for ${year}`);
+  const data = await api(`/api/me/yearly-goals?year=${year}`);
+  const pct = data.total ? Math.round((data.done / data.total) * 100) : 0;
+  const nextYearHint = new Date().getMonth() === 11 && year === new Date().getFullYear();
+  app.innerHTML = `
+    ${goalTabs('yearly')}
+    <div class="grid">
+      <div class="s12"><section class="card year-head">
+        <div class="card-head"><h2>My ${year} goals</h2>${yearNav(year)}</div>
+        <div class="year-progress"><div class="inc-track"><span style="width:${pct}%" class="${pct === 100 && data.total ? 'won' : ''}"></span></div>
+          <span><b>${data.done}</b> of <b>${data.total}</b> achieved${data.total ? ` · ${pct}%` : ''}</span></div>
+        ${nextYearHint ? `<p class="muted" style="margin:10px 0 0;font-size:13px">Planning ahead? Tap › to set your ${year + 1} goals.</p>` : ''}
+      </section></div>
+      ${data.categories
+        .map((c) => {
+          const meta = YEAR_CAT_META[c.key];
+          const done = c.goals.filter((g) => g.done).length;
+          return `<div class="s6"><section class="card ycat" style="--yc:${meta.c}">
+            <div class="ycat-head"><span class="ycat-ico">${meta.icon}</span><h3>${esc(c.label)}</h3>${c.goals.length ? `<span class="ycat-count">${done}/${c.goals.length}</span>` : ''}</div>
+            ${
+              c.goals.length
+                ? `<ul class="ygoals">${c.goals
+                    .map(
+                      (g) => `<li class="${g.done ? 'done' : ''}">
+                  <label class="todo-check"><input type="checkbox" data-ygoal="${esc(g.id)}" ${g.done ? 'checked' : ''}><span></span></label>
+                  <span class="ygoal-text">${esc(g.text)}${g.done && g.doneAt ? `<small>Achieved ${esc(prettyDay(g.doneAt, { day: 'numeric', month: 'short' }))}</small>` : ''}</span>
+                  <button type="button" class="icon-btn flat del" data-ydel="${esc(g.id)}" aria-label="Remove">${ICONS.trash}</button></li>`,
+                    )
+                    .join('')}</ul>`
+                : ''
+            }
+            <form class="yadd" data-cat="${c.key}"><input name="text" maxlength="200" autocomplete="off" placeholder="${(() => { const n = c.label.replace(/ goals$/i, '').toLowerCase(); return `Add ${/^[aeiou]/.test(n) ? 'an' : 'a'} ${esc(n)} goal`; })()}"><button class="btn small" type="submit" aria-label="Add">${ICONS.plus}</button></form>
+          </section></div>`;
+        })
+        .join('')}
+    </div>`;
+  bindYearNav(renderMyYearGoals);
+  app.querySelectorAll('.yadd').forEach((f) =>
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = f.elements.text.value.trim();
+      if (!text) return;
+      f.querySelector('button').disabled = true;
+      try {
+        await api('/api/me/yearly-goals', { method: 'POST', body: { year, category: f.dataset.cat, text } });
+        await renderMyYearGoals();
+        app.querySelector(`.yadd[data-cat="${f.dataset.cat}"] input`)?.focus();
+      } catch (err) {
+        toast(err.message);
+        f.querySelector('button').disabled = false;
+      }
+    }),
+  );
+  app.querySelectorAll('[data-ygoal]').forEach((c) =>
+    c.addEventListener('change', async () => {
+      await api(`/api/me/yearly-goals/${year}/${c.dataset.ygoal}`, { method: 'PATCH', body: { done: c.checked } });
+      if (c.checked) toast('Goal achieved 🎉');
+      renderMyYearGoals();
+    }),
+  );
+  app.querySelectorAll('[data-ydel]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!confirm('Remove this goal?')) return;
+      await api(`/api/me/yearly-goals/${year}/${b.dataset.ydel}`, { method: 'DELETE' });
+      renderMyYearGoals();
+    }),
+  );
+}
+
+async function renderYearGoalsBoard() {
+  const year = state.goalYear;
+  setTitle('Goals', `Your team's goals for ${year}`);
+  const data = await api(`/api/admin/yearly-goals?year=${year}`);
+  app.innerHTML = `
+    ${goalTabs('yearly')}
+    <div class="grid">
+      <div class="s12"><section class="card"><div class="card-head"><h2>Team goals for ${year}</h2>${yearNav(year)}</div>
+        <p class="muted" style="margin:0;font-size:14px">Each member sets their yearly goals in eight areas of life. Tap a member to see theirs.</p></section></div>
+      ${
+        data.members.length
+          ? data.members
+              .map((m) => {
+                const pct = m.total ? Math.round((m.done / m.total) * 100) : 0;
+                return `<div class="s12"><details class="card ymember">
+              <summary><div class="person">${avatar(m, 'sm blue')}<div><strong>${esc(m.name)}</strong><div class="sub">${m.total ? `${m.done} of ${m.total} achieved · ${pct}%` : 'No yearly goals yet'}</div></div></div>
+                <span class="ymember-cats">${m.categories.filter((c) => c.goals.length).map((c) => `<span title="${esc(c.label)}">${YEAR_CAT_META[c.key].icon}</span>`).join('')}</span></summary>
+              ${
+                m.total
+                  ? `<div class="ymember-grid">${m.categories
+                      .filter((c) => c.goals.length)
+                      .map(
+                        (c) => `<div class="ymember-cat" style="--yc:${YEAR_CAT_META[c.key].c}"><b>${YEAR_CAT_META[c.key].icon} ${esc(c.label)}</b><ul>${c.goals
+                          .map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '✓' : '○'} ${esc(g.text)}</li>`)
+                          .join('')}</ul></div>`,
+                      )
+                      .join('')}</div>`
+                  : '<p class="muted" style="margin:12px 0 0">They haven\'t set any goals for this year yet.</p>'
+              }
+            </details></div>`;
+              })
+              .join('')
+          : `<div class="s12"><section class="card"><div class="empty">${ICONS.team}No members yet.</div></section></div>`
+      }
+    </div>`;
+  bindYearNav(renderYearGoalsBoard);
+}
+
 async function renderMyGoals() {
   setTitle('Goals', 'Your monthly goals');
   const data = await api(`/api/me/goals?month=${state.month}`);
@@ -2123,6 +2261,7 @@ async function renderMyGoals() {
     renderShell();
   }
   app.innerHTML = `
+    ${goalTabs('monthly')}
     <div class="grid">
       <div class="s7"><section class="card">
         <div class="card-head"><h2>${esc(monthLabel(state.month))}</h2>${monthNav()}</div>
@@ -2170,6 +2309,7 @@ async function renderMyGoals() {
 async function renderGoalsBoard() {
   setTitle('Goals', "Your team's monthly goals");
   const data = await api(`/api/admin/goals?month=${state.month}`);
+  const tabsHtml = goalTabs('monthly');
   const cards = data.members
     .map(
       (m) => `
@@ -2186,7 +2326,7 @@ async function renderGoalsBoard() {
     )
     .join('');
   const all = data.members.flatMap((m) => m.goals);
-  app.innerHTML = `
+  app.innerHTML = `${tabsHtml}
     <div class="grid">
       <div class="s12"><section class="card">
         <div class="card-head"><h2>${esc(monthLabel(state.month))}</h2>${monthNav()}</div>

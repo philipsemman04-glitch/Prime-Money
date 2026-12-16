@@ -1624,6 +1624,106 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     res.json({ ok: true });
   });
 
+  // --- yearly goals -----------------------------------------------------------
+  // Each member's goals for a year, in eight categories. Setting
+  // "ygoals:<member id>:<year>" = { goals: [{ id, cat, text, done, doneAt }] }.
+
+  const YEAR_CATEGORIES = [
+    ['business', 'Business goals'],
+    ['personal', 'Personal development goals'],
+    ['event', 'Event goals'],
+    ['financial', 'Financial and material goals'],
+    ['health', 'Health goals'],
+    ['academic', 'Academic goals'],
+    ['relationship', 'Relationship goals'],
+    ['spiritual', 'Spiritual goals'],
+  ];
+  const yearKey = (userId, year) => `ygoals:${userId}:${year}`;
+  const isYear = (y) => /^\d{4}$/.test(String(y)) && Number(y) >= 2020 && Number(y) <= 2100;
+  async function loadYearGoals(userId, year) {
+    try {
+      const d = JSON.parse((await store.getSetting(yearKey(userId, year))) || 'null');
+      if (d && Array.isArray(d.goals)) return d.goals;
+    } catch {}
+    return [];
+  }
+  const saveYearGoals = (userId, year, goals) => store.setSetting(yearKey(userId, year), JSON.stringify({ goals }));
+  const yearView = (year, goals) => ({
+    year: Number(year),
+    total: goals.length,
+    done: goals.filter((g) => g.done).length,
+    categories: YEAR_CATEGORIES.map(([key, label]) => ({ key, label, goals: goals.filter((g) => g.cat === key) })),
+  });
+  // Members plan this year and next (and can still tick off last year's).
+  const yearParam = (req, res) => {
+    const now = Number(dayIn(clock()).slice(0, 4));
+    const year = req.query.year || req.params.year || req.body?.year || now;
+    if (!isYear(year) || Number(year) < now - 1 || Number(year) > now + 1) {
+      res.status(400).json({ error: 'Pick last year, this year or next year.' });
+      return null;
+    }
+    return String(year);
+  };
+
+  app.get('/api/me/yearly-goals', requireUser, async (req, res) => {
+    const year = yearParam(req, res);
+    if (!year) return;
+    res.json(yearView(year, await loadYearGoals(req.user.id, year)));
+  });
+
+  app.post('/api/me/yearly-goals', requireUser, async (req, res) => {
+    const year = yearParam(req, res);
+    if (!year) return;
+    const cat = req.body?.category;
+    if (!YEAR_CATEGORIES.some(([k]) => k === cat)) return res.status(400).json({ error: 'Pick a category.' });
+    const lines = String(req.body?.text ?? '').split('\n').map((t) => t.trim()).filter(Boolean);
+    if (!lines.length) return res.status(400).json({ error: 'Write the goal first.' });
+    if (lines.some((t) => t.length > 200)) return res.status(400).json({ error: 'Keep each goal under 200 characters.' });
+    const goals = await loadYearGoals(req.user.id, year);
+    if (goals.length + lines.length > 120) return res.status(400).json({ error: 'That is a lot of goals for one year — finish some first.' });
+    for (const text of lines) goals.push({ id: auth.randomToken().slice(0, 10), cat, text, done: false, doneAt: null, createdAt: new Date().toISOString() });
+    await saveYearGoals(req.user.id, year, goals);
+    res.status(201).json(yearView(year, goals));
+  });
+
+  app.patch('/api/me/yearly-goals/:year/:id', requireUser, async (req, res) => {
+    const year = yearParam(req, res);
+    if (!year) return;
+    const goals = await loadYearGoals(req.user.id, year);
+    const g = goals.find((x) => x.id === req.params.id);
+    if (!g) return res.status(404).json({ error: 'Goal not found.' });
+    if (req.body?.text !== undefined) {
+      const text = String(req.body.text).trim();
+      if (!text || text.length > 200) return res.status(400).json({ error: 'Write the goal (up to 200 characters).' });
+      g.text = text;
+    }
+    if (req.body?.done !== undefined) {
+      g.done = req.body.done === true;
+      g.doneAt = g.done ? dayIn(clock()) : null;
+    }
+    await saveYearGoals(req.user.id, year, goals);
+    res.json(yearView(year, goals));
+  });
+
+  app.delete('/api/me/yearly-goals/:year/:id', requireUser, async (req, res) => {
+    const year = yearParam(req, res);
+    if (!year) return;
+    const goals = await loadYearGoals(req.user.id, year);
+    const next = goals.filter((x) => x.id !== req.params.id);
+    if (next.length === goals.length) return res.status(404).json({ error: 'Goal not found.' });
+    await saveYearGoals(req.user.id, year, next);
+    res.json(yearView(year, next));
+  });
+
+  // The admin's view: every active member's yearly goals.
+  app.get('/api/admin/yearly-goals', requireUser, requireAdmin, async (req, res) => {
+    const year = yearParam(req, res);
+    if (!year) return;
+    const users = (await store.listUsers()).filter((u) => u.status === 'active' && u.id !== req.user.id);
+    const members = await Promise.all(users.map(async (u) => ({ id: u.id, name: u.displayName, username: u.username, ...yearView(year, await loadYearGoals(u.id, year)) })));
+    res.json({ year: Number(year), members: members.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) });
+  });
+
   // --- my whys --------------------------------------------------------------
   // Each member's reasons for doing the business: five numbered whys plus
   // anything more. Setting "whys:<member id>". The admin can read the team's.

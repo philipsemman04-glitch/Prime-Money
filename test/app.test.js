@@ -1193,6 +1193,37 @@ scenario('my whys: each member writes five whys plus more; the admin can read th
   assert.deepEqual((await admin('/api/me/whys')).body.whys, ['', '', '', '', '']);
 });
 
+scenario('yearly goals: eight categories per year; ticked off over the year; the admin sees the team\'s', async (t, makeStore) => {
+  const { base, close } = await startServer(makeStore);
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const year = Number(teamDay().slice(0, 4));
+  let r = await ada(`/api/me/yearly-goals?year=${year}`);
+  assert.deepEqual(r.body.categories.map((c) => c.label), ['Business goals', 'Personal development goals', 'Event goals', 'Financial and material goals', 'Health goals', 'Academic goals', 'Relationship goals', 'Spiritual goals']);
+  assert.equal(r.body.total, 0);
+  assert.equal((await ada(`/api/me/yearly-goals?year=${year + 5}`)).status, 400);
+  assert.equal((await ada('/api/me/yearly-goals', { method: 'POST', body: { year, category: 'nope', text: 'x' } })).status, 400);
+  assert.equal((await ada('/api/me/yearly-goals', { method: 'POST', body: { year, category: 'health', text: '  ' } })).status, 400);
+  r = await ada('/api/me/yearly-goals', { method: 'POST', body: { year, category: 'business', text: 'Earn ₦5m\nGet 20 clients' } });
+  assert.equal(r.status, 201);
+  await ada('/api/me/yearly-goals', { method: 'POST', body: { year, category: 'health', text: 'Run a 10k' } });
+  await ada('/api/me/yearly-goals', { method: 'POST', body: { year: year + 1, category: 'spiritual', text: 'Read the Bible in a year' } });
+  r = await ada(`/api/me/yearly-goals?year=${year}`);
+  const business = r.body.categories.find((c) => c.key === 'business');
+  assert.deepEqual(business.goals.map((g) => g.text), ['Earn ₦5m', 'Get 20 clients']);
+  r = await ada(`/api/me/yearly-goals/${year}/${business.goals[0].id}`, { method: 'PATCH', body: { done: true } });
+  assert.deepEqual([r.body.total, r.body.done], [3, 1]);
+  assert.equal(r.body.categories.find((c) => c.key === 'business').goals[0].doneAt, teamDay());
+  const run = r.body.categories.find((c) => c.key === 'health').goals[0];
+  assert.equal((await ada(`/api/me/yearly-goals/${year}/${run.id}`, { method: 'DELETE' })).body.total, 2);
+  // Each year is separate; other people can't touch Ada's goals.
+  assert.equal((await ada(`/api/me/yearly-goals?year=${year + 1}`)).body.total, 1);
+  assert.equal((await admin(`/api/me/yearly-goals/${year}/${business.goals[1].id}`, { method: 'PATCH', body: { done: true } })).status, 404);
+  assert.equal((await ada(`/api/admin/yearly-goals?year=${year}`)).status, 403);
+  const team = (await admin(`/api/admin/yearly-goals?year=${year}`)).body.members;
+  assert.deepEqual(team.map((m) => [m.name, m.total, m.done]), [['Ada Obi', 2, 1]]);
+});
+
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {
   const deleted = [];
   const blob = {

@@ -972,3 +972,33 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .whys-read p { margin: 4px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .why-more-read { margin-top: 10px; padding: 10px 12px; border-radius: 14px; border: 1px dashed #c9d2e3; font-size: 14px; }
 .why-more-read p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- yearly goals ---------- */
+.month-nav button:disabled { opacity: 0.35; cursor: default; }
+.year-progress { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.year-progress .inc-track { flex: 1; min-width: 160px; }
+.year-progress b { color: var(--navy); }
+.ycat { border-top: 4px solid var(--yc); height: 100%; }
+.ycat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ycat-head h3 { margin: 0; font-size: 16px; flex: 1; }
+.ycat-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font-size: 19px; background: color-mix(in srgb, var(--yc) 14%, white); }
+.ycat-count { font-size: 12px; font-weight: 800; color: var(--yc); padding: 3px 9px; border-radius: 99px; background: color-mix(in srgb, var(--yc) 12%, white); }
+.ygoals { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.ygoals li { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 12px; background: var(--surface-2); }
+.ygoals .todo-check span { width: 22px; height: 22px; border-radius: 7px; }
+.ygoals .todo-check input { width: 22px; height: 22px; }
+.ygoals .todo-check input:checked + span { background: var(--yc); border-color: var(--yc); }
+.ygoals .todo-check input:checked + span::after { width: 6px; height: 10px; }
+.ygoal-text { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.ygoal-text small { display: block; font-size: 11px; font-weight: 600; color: var(--yc); }
+.ygoals li.done .ygoal-text { color: var(--muted); text-decoration: line-through; }
+.ygoals li.done .ygoal-text small { text-decoration: none; }
+.yadd { display: flex; gap: 8px; }
+.yadd input { flex: 1; min-width: 0; margin: 0; }
+.ymember summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
+.ymember summary::-webkit-details-marker { display: none; }
+.ymember-cats { font-size: 18px; letter-spacing: 2px; }
+.ymember-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.ymember-cat { padding: 12px; border-radius: 14px; background: var(--surface-2); border-left: 4px solid var(--yc); font-size: 14px; }
+.ymember-cat ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.ymember-cat li.done { color: var(--muted); text-decoration: line-through; }
