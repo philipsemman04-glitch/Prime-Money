@@ -516,7 +516,9 @@ function route() {
   if (scoutMember && user.role === 'admin') return renderMemberScouting(scoutMember[1]);
   if (hash === '#/scouting') return user.role === 'admin' ? renderScoutingBoard() : renderMyScouting();
   if (hash === '#/goals') return user.role === 'admin' ? renderGoalsBoard() : renderMyGoals();
+  if (hash === '#/goals/mine') return renderMyGoals();
   if (hash === '#/goals/yearly') return user.role === 'admin' ? renderYearGoalsBoard() : renderMyYearGoals();
+  if (hash === '#/goals/yearly/mine') return renderMyYearGoals();
   if (hash === '#/todo') return renderTodos();
   if (hash === '#/podcast') return renderPodcasts();
   if (hash === '#/whys' || hash === '#/whys/team') return renderWhys(hash === '#/whys/team' && user.role === 'admin' ? 'team' : 'mine');
@@ -2118,8 +2120,15 @@ function bindGoalChecks(rerender) {
 }
 
 // Monthly / Yearly switch at the top of the Goals pages.
-const goalTabs = (tab) =>
-  `<div class="lib-tabs seg"><a href="#/goals" class="${tab === 'monthly' ? 'on' : ''}">${ICONS.target} Monthly goals</a><a href="#/goals/yearly" class="${tab === 'yearly' ? 'on' : ''}">${ICONS.flag} Yearly goals</a></div>`;
+// The admin also gets Team / Mine, to set their own goals as well.
+const goalTabs = (tab, mine = false) => {
+  const isAdmin = state.info.user.role === 'admin';
+  const sfx = isAdmin && mine ? '/mine' : '';
+  const main = `<div class="lib-tabs seg"><a href="#/goals${sfx}" class="${tab === 'monthly' ? 'on' : ''}">${ICONS.target} Monthly goals</a><a href="#/goals/yearly${sfx}" class="${tab === 'yearly' ? 'on' : ''}">${ICONS.flag} Yearly goals</a></div>`;
+  if (!isAdmin) return main;
+  const base = tab === 'yearly' ? '#/goals/yearly' : '#/goals';
+  return `${main}<div class="goal-who"><a href="${base}" class="${mine ? '' : 'on'}">${ICONS.team} Team</a><a href="${base}/mine" class="${mine ? 'on' : ''}">${ICONS.user} My goals</a></div>`;
+};
 
 const YEAR_CAT_META = {
   business: { icon: '💼', c: '#2b5ce6' },
@@ -2151,7 +2160,7 @@ async function renderMyYearGoals() {
   const pct = data.total ? Math.round((data.done / data.total) * 100) : 0;
   const nextYearHint = new Date().getMonth() === 11 && year === new Date().getFullYear();
   app.innerHTML = `
-    ${goalTabs('yearly')}
+    ${goalTabs('yearly', true)}
     <div class="grid">
       <div class="s12"><section class="card year-head">
         <div class="card-head"><h2>My ${year} goals</h2>${yearNav(year)}</div>
@@ -2260,8 +2269,9 @@ async function renderMyGoals() {
     markGoalCommentRead();
     renderShell();
   }
+  const isAdmin = state.info.user.role === 'admin';
   app.innerHTML = `
-    ${goalTabs('monthly')}
+    ${goalTabs('monthly', true)}
     <div class="grid">
       <div class="s7"><section class="card">
         <div class="card-head"><h2>${esc(monthLabel(state.month))}</h2>${monthNav()}</div>
@@ -2278,8 +2288,8 @@ async function renderMyGoals() {
           <form id="goals-form">
             <label>Your goals — one per line <textarea name="goals" rows="6" placeholder="Close 3 new clients&#10;Post every day&#10;Read 2 books"></textarea></label>
             <div class="error"></div>
-            <button class="btn block" type="submit">${ICONS.send} Send to admin</button>
-            <p class="muted" style="font-size:12px;margin:10px 0 0;text-align:center">Once sent, goals can't be edited or deleted — you can only add more and tick them off.</p>
+            <button class="btn block" type="submit">${ICONS.send} ${isAdmin ? 'Save my goals' : 'Send to admin'}</button>
+            <p class="muted" style="font-size:12px;margin:10px 0 0;text-align:center">Once ${isAdmin ? 'saved' : 'sent'}, goals can't be edited or deleted — you can only add more and tick them off.</p>
           </form>
         </section>`
             : `<section class="card"><div class="card-head"><h2>Past month</h2></div><p class="muted" style="margin:0">Goals can only be added for this month or next month. You can still tick these off.</p></section>`
@@ -2298,9 +2308,9 @@ async function renderMyGoals() {
     onSubmit(form, async (d) => {
       const goals = d.goals.split('\n').map((g) => g.trim()).filter(Boolean);
       if (!goals.length) throw new Error('Write at least one goal.');
-      if (!confirm(`Send ${goals.length} goal${goals.length > 1 ? 's' : ''} to your admin? They can't be edited or deleted afterwards.`)) return;
+      if (!confirm(`${isAdmin ? 'Save' : 'Send'} ${goals.length} goal${goals.length > 1 ? 's' : ''}${isAdmin ? '' : ' to your admin'}? They can't be edited or deleted afterwards.`)) return;
       await api('/api/me/goals', { method: 'POST', body: { month: state.month, goals } });
-      toast('Goals sent to your admin');
+      toast(isAdmin ? 'Your goals are saved' : 'Goals sent to your admin');
       renderMyGoals();
     });
   }

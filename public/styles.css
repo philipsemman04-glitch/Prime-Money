@@ -1002,3 +1002,7 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .ymember-cat { padding: 12px; border-radius: 14px; background: var(--surface-2); border-left: 4px solid var(--yc); font-size: 14px; }
 .ymember-cat ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .ymember-cat li.done { color: var(--muted); text-decoration: line-through; }
+.goal-who { display: inline-flex; gap: 4px; padding: 4px; margin: -6px 0 16px; border-radius: 12px; background: var(--surface-2); }
+.goal-who a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 13px; color: var(--muted); text-decoration: none; }
+.goal-who a.on { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(11, 22, 48, 0.12); }
+.goal-who svg { width: 15px; height: 15px; }
