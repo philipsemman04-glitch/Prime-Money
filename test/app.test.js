@@ -1347,3 +1347,17 @@ scenario('library: the admin shares PDFs everyone can download; each member keep
   assert.equal((await ada('/api/library')).body.books.length, 1);
   assert.equal((await admin('/api/admin/library/nope', { method: 'DELETE' })).status, 404);
 });
+
+test('the podcast plan file ships with the server and is valid', () => {
+  const plan = require('../src/podcast-plan.json');
+  const ids = new Set();
+  for (const p of plan) {
+    assert.match(p.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(p.videoId, /^[A-Za-z0-9_-]{11}$/);
+    assert.ok(p.title);
+    assert.ok(!ids.has(p.id), `duplicate id ${p.id}`);
+    ids.add(p.id);
+  }
+  // The server must load it by default (no podcastPlan option given).
+  assert.doesNotThrow(() => createApp(new MemoryStore(), { sessionSecret: 's' }));
+});
