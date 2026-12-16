@@ -474,13 +474,9 @@ async function boot() {
 // --- goal reminder ("ad") -----------------------------------------------------
 // When someone opens the app, once the welcome animation is gone, a card asks
 // "Are you still working towards your goals?" with a few unfinished monthly and
-// yearly goals (tick them off right there). Once per app visit, at most every
-// 30 minutes.
+// yearly goals (tick them off right there). Every time the app is opened or
+// refreshed.
 function scheduleGoalReminder() {
-  try {
-    if (sessionStorage.getItem('pm_goal_ad')) return;
-    if (Date.now() - Number(localStorage.getItem('pm_goal_ad_at') || 0) < 30 * 60000) return;
-  } catch {}
   const started = Date.now();
   const wait = setInterval(() => {
     if (document.getElementById('intro') && Date.now() - started < 15000) return;
@@ -496,10 +492,6 @@ async function showGoalReminder() {
   const year = new Date().getFullYear();
   const [monthly, yearly] = await Promise.all([api(`/api/me/goals?month=${month}`).catch(() => null), api(`/api/me/yearly-goals?year=${year}`).catch(() => null)]);
   if (!monthly && !yearly) return;
-  try {
-    sessionStorage.setItem('pm_goal_ad', '1');
-    localStorage.setItem('pm_goal_ad_at', String(Date.now()));
-  } catch {}
   const isAdmin = state.info.user.role === 'admin';
   const mine = (path) => (isAdmin ? `${path}/mine` : path);
   const openM = (monthly?.goals || []).filter((g) => !g.done).map((g) => ({ kind: 'm', id: g.id, text: g.text, tag: 'This month', icon: '🎯' }));
