@@ -67,6 +67,12 @@ The Notion integration must be connected to the **Prime Money — App Database**
 
 If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSACTIONS_DS`, `NOTION_SETTINGS_DS`, `NOTION_REQUESTS_DS`, `NOTION_SCOUTING_DS`, `NOTION_GOALS_DS`, `NOTION_DEVICES_DS`, `NOTION_LIBRARY_DS` and `NOTION_READING_DS` to the new data source IDs.
 
+## Christmas app icon
+
+For the holidays the app icon wears a Santa cap. The festive icons live in `public/christmas/` (source: `brand/prime-team-icon-christmas.svg`), and the original icons are untouched in `public/`.
+
+To switch back after the holidays, change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon). Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
+
 ## First use
 
 1. Open the site. The first visit shows **setup**: pick the team name and create the admin account.
