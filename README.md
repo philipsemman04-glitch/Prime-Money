@@ -67,11 +67,19 @@ The Notion integration must be connected to the **Prime Money — App Database**
 
 If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSACTIONS_DS`, `NOTION_SETTINGS_DS`, `NOTION_REQUESTS_DS`, `NOTION_SCOUTING_DS`, `NOTION_GOALS_DS`, `NOTION_DEVICES_DS`, `NOTION_LIBRARY_DS` and `NOTION_READING_DS` to the new data source IDs.
 
-## Christmas app icon
+## Christmas theme
 
-For the holidays the app icon wears a Santa cap. The festive icons live in `public/christmas/` (source: `brand/prime-team-icon-christmas.svg`), and the original icons are untouched in `public/`.
+For the holidays the app has a Christmas look. Everything lives in `public/christmas/`:
 
-To switch back after the holidays, change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon). In `public/index.html` also point the menu wordmark back to `/prime-wordmark.png` (138×30, without the `xmas` class) and the top-bar logo back to `/logo-mark.png`; the `.brand-wordmark.xmas` rule in `public/styles.css` can then go. Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
+- `christmas.js` and `christmas.css`: a big Santa cap that drops onto the logo in the opening animation, snow, "Merry Christmas" in the greeting, a string of lights along the top, light snow behind the pages, capped logos on the sign-in page, menu and wallet cards, and a candy-cane stripe on the active menu item.
+- The capped app icons, favicon and logos (source: `brand/prime-team-icon-christmas.svg`). The original images are untouched in `public/`.
+
+To switch back after the holidays:
+
+1. In `public/index.html`, remove the `christmas.css` `<link>` and the `christmas.js` `<script>` (both marked with a "Christmas theme" comment).
+2. Change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon).
+
+Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
 
 ## First use
 
