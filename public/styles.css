@@ -63,7 +63,6 @@ h2 { font-size: 17px; font-weight: 700; }
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; color: var(--text); }
 .brand-wordmark { display: block; height: 30px; width: auto; margin: 4px 0 2px 2px; }
-.brand-wordmark.xmas { height: 36.1px; margin: -2.1px 0 2px -4.1px; } /* Christmas wordmark has room above and left for the cap */
 .side-label { padding: 14px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
 .nav { display: grid; gap: 4px; }
 .nav a {

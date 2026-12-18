@@ -16,6 +16,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/styles.css">
+  <!-- Christmas theme: remove this line and the christmas.js script below to switch it off. -->
+  <link rel="stylesheet" href="/christmas/christmas.css">
 </head>
 <body>
   <!-- Opening animation: the Prime Team mark assembles, the name slides out of it, then "Welcome back". -->
@@ -49,11 +51,13 @@
     // Safety net: never let the intro cover the app if something goes wrong.
     setTimeout(function () { var el = document.getElementById('intro'); if (el) el.remove(); }, 9000);
   </script>
+  <!-- Christmas theme (cap on the intro logo, snow, lights). -->
+  <script src="/christmas/christmas.js"></script>
   <!-- Signed-in app: sidebar + top bar + page -->
   <div class="shell" id="shell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#/" aria-label="Home">
-        <img class="brand-wordmark xmas" src="/christmas/prime-wordmark.png" alt="Prime Team" width="144" height="36">
+        <img class="brand-wordmark" src="/prime-wordmark.png" alt="Prime Team" width="138" height="30">
       </a>
       <button type="button" class="icon-btn flat drawer-only drawer-close" id="menu-close" aria-label="Close menu"></button>
       <div class="side-label">Menu</div>
@@ -70,7 +74,7 @@
     <div class="main">
       <header class="topbar">
         <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar"></button>
-        <a class="topbar-brand" href="#/"><img src="/christmas/logo-mark.png" alt="" width="30" height="30"></a>
+        <a class="topbar-brand" href="#/"><img src="/logo-mark.png" alt="" width="30" height="30"></a>
         <div class="topbar-title" id="page-title"></div>
         <div class="topbar-right">
           <a class="icon-btn bell" id="bell" href="#/requests" aria-label="Requests"></a>
