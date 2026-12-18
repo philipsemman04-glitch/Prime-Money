@@ -71,7 +71,7 @@ If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSA
 
 For the holidays the app icon wears a Santa cap. The festive icons live in `public/christmas/` (source: `brand/prime-team-icon-christmas.svg`), and the original icons are untouched in `public/`.
 
-To switch back after the holidays, change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon). Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
+To switch back after the holidays, change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon). In `public/index.html` also point the menu wordmark back to `/prime-wordmark.png` (138×30, without the `xmas` class) and the top-bar logo back to `/logo-mark.png`; the `.brand-wordmark.xmas` rule in `public/styles.css` can then go. Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
 
 ## First use
 
