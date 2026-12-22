@@ -1032,3 +1032,44 @@ label.check[hidden], .inc-auto[hidden], .inc-end-field[hidden] { display: none; 
 .gad-goals li.done .gad-tick { background: #12a150; border-color: #12a150; color: #fff; }
 .gad-note { margin: -4px 0 14px; font-size: 13px; color: var(--expense); font-weight: 600; }
 .gad-acts { display: grid; gap: 8px; }
+
+/* ---------- time poll ---------- */
+.poll-wrap { display: grid; gap: 18px; max-width: 760px; }
+.poll-banner { background: linear-gradient(135deg, #fff7e3, #fff); }
+.poll-hero { text-align: center; background: radial-gradient(120% 90% at 50% 0%, #1b2a6b, #0b0f2a 70%); color: #fff; }
+.poll-badge { font-size: 40px; margin-bottom: 4px; }
+.poll-hero h2 { margin: 0; font-size: 26px; color: #fff; }
+.poll-dates { margin: 6px 0 12px; font-weight: 700; color: #f2c14e; font-size: 14px; }
+.poll-intro { margin: 0 auto 14px; max-width: 560px; color: rgba(255, 255, 255, 0.82); font-size: 15px; line-height: 1.55; }
+.poll-topics { text-align: left; max-width: 520px; margin: 0 auto 14px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); font-size: 14px; }
+.poll-topics ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.poll-days { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.poll-days span { padding: 5px 11px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 700; }
+.poll-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.poll-slot { display: flex; align-items: stretch; border-radius: 14px; border: 2px solid #dfe5f0; background: #fff; overflow: hidden; transition: border-color 0.15s, background 0.15s; }
+.poll-slot.on { border-color: var(--blue); background: #eef3ff; }
+.poll-slot-main { flex: 1; border: 0; background: none; padding: 12px 12px; text-align: left; font: 700 14px var(--font); color: var(--text); cursor: pointer; }
+.poll-slot.on .poll-slot-main::before { content: '✓ '; color: var(--blue); }
+.poll-star { width: 44px; border: 0; border-left: 1px solid #dfe5f0; background: none; font-size: 18px; color: #c9d2e3; cursor: pointer; }
+.poll-star.on { color: #f0a92a; }
+.poll-cant { margin-bottom: 14px; font-size: 14px; }
+.poll-cant-days { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.poll-day { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13px; font-weight: 700; cursor: pointer; }
+.poll-day input { width: 16px; height: 16px; margin: 0; accent-color: var(--expense); }
+.poll-bars { display: grid; gap: 12px; }
+.poll-bar { padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.poll-bar.lead { box-shadow: inset 0 0 0 2px #f0a92a; }
+.poll-bar.chosen { box-shadow: inset 0 0 0 2px #12a150; }
+.poll-bar-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 14px; }
+.poll-bar-top span { color: var(--muted); font-weight: 700; font-size: 13px; }
+.poll-names { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.poll-pick { margin-top: 8px; }
+.poll-waiting { margin: 12px 0 0; font-size: 13px; }
+.poll-resp { margin-top: 14px; font-size: 14px; }
+.poll-resp summary { cursor: pointer; font-weight: 700; color: var(--blue); }
+.poll-resp-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--surface-2); font-size: 13px; }
+.poll-decided { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: #e7f7ee; border: 1px solid #b9e6cb; }
+.poll-decided-ico { font-size: 32px; }
+.poll-decided p { margin: 2px 0; font-size: 16px; }
+.poll-decided small { color: var(--muted); }
+.poll-decided > div { flex: 1; }

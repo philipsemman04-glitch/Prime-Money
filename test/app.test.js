@@ -1266,6 +1266,43 @@ scenario('podcast plan: podcasts planned ahead appear on their day, are announce
   assert.deepEqual((await ada('/api/podcasts')).body.days, []);
 });
 
+scenario('time poll: members vote on class times; the admin sees who chose what and picks the time', async (t, makeStore) => {
+  const pushes = [];
+  const pusher = { enabled: true, publicKey: 'k', async send(sub, payload) { pushes.push({ endpoint: sub.endpoint, ...payload }); return { sent: true }; } };
+  const { base, close } = await startServer(makeStore, { pusher });
+  t.after(close);
+  const { admin, ada } = await teamWithMember(base);
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  await ada('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/ada', keys } } });
+  await admin('/api/me/devices', { method: 'POST', body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/boss', keys } } });
+
+  assert.equal((await ada('/api/polls/nope')).status, 404);
+  let p = (await ada('/api/polls/ai-bootcamp')).body;
+  assert.equal(p.title, 'Holiday AI Bootcamp');
+  assert.deepEqual([p.voters, p.mine, p.names], [0, null, undefined]);
+  assert.equal(p.tally.find((x) => x.start === '17:00').end, '19:00');
+
+  assert.equal((await ada('/api/polls/ai-bootcamp/vote', { method: 'PUT', body: { slots: [] } })).status, 400);
+  assert.equal((await ada('/api/polls/ai-bootcamp/vote', { method: 'PUT', body: { slots: ['03:00'] } })).status, 400);
+  p = (await ada('/api/polls/ai-bootcamp/vote', { method: 'PUT', body: { slots: ['17:00', '19:00'], favourite: '17:00', cantMake: ['2026-12-25'], note: 'Evenings please' } })).body;
+  assert.deepEqual(p.mine.slots, ['17:00', '19:00']);
+  assert.equal(p.tally.find((x) => x.start === '17:00').votes, 1);
+  assert.equal(p.tally[0].names, undefined); // members don't see names
+  assert.ok(pushes.some((x) => x.endpoint.endsWith('/boss') && x.title.startsWith('🗳️ Ada voted')));
+
+  const results = (await admin('/api/polls/ai-bootcamp')).body;
+  assert.deepEqual(results.tally.find((x) => x.start === '17:00').names, ['Ada Obi']);
+  assert.deepEqual(results.responses.map((r) => [r.name, r.favourite, r.cantMake, r.note]), [['Ada Obi', '17:00', ['2026-12-25'], 'Evenings please']]);
+  assert.deepEqual(results.waiting, []);
+
+  assert.equal((await ada('/api/admin/polls/ai-bootcamp/decision', { method: 'PUT', body: { start: '17:00' } })).status, 403);
+  assert.equal((await admin('/api/admin/polls/ai-bootcamp/decision', { method: 'PUT', body: { start: '17:00' } })).body.decision, '17:00');
+  assert.ok(pushes.some((x) => x.endpoint.endsWith('/ada') && x.body.includes('17:00–19:00')));
+  assert.equal((await ada('/api/polls/ai-bootcamp/vote', { method: 'PUT', body: { slots: ['08:00'] } })).status, 400); // closed
+  await admin('/api/admin/polls/ai-bootcamp/decision', { method: 'PUT', body: { start: null } });
+  assert.equal((await ada('/api/polls/ai-bootcamp/vote', { method: 'PUT', body: { slots: ['08:00'] } })).status, 200); // reopened
+});
+
 scenario('library: the admin shares PDFs everyone can download; each member keeps a private reading list', async (t, makeStore) => {
   const deleted = [];
   const blob = {

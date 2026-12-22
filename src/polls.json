@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ai-bootcamp",
+    "title": "Holiday AI Bootcamp",
+    "intro": "We're on our Christmas and New Year break, but we're not slowing down. Starting tomorrow we'll hold a daily intensive class, separate from our Friday meetings. I don't want to just pick a time for everyone, so tell me which times work best for you. We'll go with what the majority chooses.",
+    "days": ["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"],
+    "hours": 2,
+    "topics": [
+      "Intensive AI automations",
+      "Advanced Notion API and integrations",
+      "The Claude API and Claude integrations",
+      "Using AI to make money, in every way possible"
+    ],
+    "starts": ["07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00"]
+  }
+]

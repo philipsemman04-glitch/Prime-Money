@@ -487,7 +487,7 @@ function scheduleGoalReminder() {
 
 async function showGoalReminder() {
   // Not over another pop-up, or on the goals pages themselves.
-  if (document.getElementById('modal-root').children.length || location.hash.startsWith('#/goals') || location.hash.startsWith('#/invite')) return;
+  if (document.getElementById('modal-root').children.length || location.hash.startsWith('#/goals') || location.hash.startsWith('#/invite') || location.hash.startsWith('#/poll')) return;
   const month = new Date().toISOString().slice(0, 7);
   const year = new Date().getFullYear();
   const [monthly, yearly] = await Promise.all([api(`/api/me/goals?month=${month}`).catch(() => null), api(`/api/me/yearly-goals?year=${year}`).catch(() => null)]);
@@ -569,6 +569,16 @@ function finishIntro() {
   }, reduce ? 0 : Math.max(0, 1700 - elapsed));
 }
 
+function takeNextPage() {
+  try {
+    const next = sessionStorage.getItem('pm_next');
+    sessionStorage.removeItem('pm_next');
+    return next;
+  } catch {
+    return null;
+  }
+}
+
 function route() {
   const hash = location.hash || '#/';
   const { setupNeeded, user } = state.info;
@@ -579,7 +589,17 @@ function route() {
   const invite = hash.match(/^#\/invite\/([\w-]+)$/);
   if (invite) return renderInvite(invite[1]);
   if (setupNeeded) return renderSetup();
-  if (!user) return renderLogin();
+  if (!user) {
+    // Opened a link (e.g. a poll) before signing in: go there after.
+    if (/^#\/poll\//.test(hash)) {
+      try {
+        sessionStorage.setItem('pm_next', hash);
+      } catch {}
+    }
+    return renderLogin();
+  }
+  const poll = hash.match(/^#\/poll\/([\w-]+)$/);
+  if (poll) return renderPoll(poll[1]);
 
   const member = hash.match(/^#\/team\/([\w-]+)$/);
   if (member && user.role === 'admin') return renderMemberView(member[1]);
@@ -688,7 +708,7 @@ function renderLogin() {
   });
   onSubmit(app.querySelector('#f'), async (d) => {
     await api('/api/login', { method: 'POST', body: d });
-    location.hash = '#/';
+    location.hash = takeNextPage() || '#/';
     await boot();
   });
 }
@@ -1049,6 +1069,7 @@ async function renderDashboard() {
   const goalsCard = !goals ? '' : isAdmin ? teamGoalsCard(goals) : myGoalsCard(goals);
   const scoutCard = !scouting ? '' : isAdmin ? teamScoutingCard(scouting) : myScoutingCard(scouting);
   app.innerHTML = `
+    ${pollBanners()}
     ${announcementsHtml()}
     ${!isAdmin && unreadGoalComment() ? goalCommentBox(unreadGoalComment(), { banner: true }) : ''}
     <div id="push-prompt"></div>
@@ -3004,6 +3025,168 @@ function openAwardForm(inc, userId, name) {
     close();
     toast(`Awarded — ${first} has been notified`);
     renderIncentivesAdmin();
+  });
+}
+
+// --- time polls ----------------------------------------------------------------
+
+const clock12 = (t) => {
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const slotLabel = (start, end) => `${clock12(start)} – ${clock12(end)}`;
+
+// Dashboard banner while a poll is open.
+function pollBanners() {
+  return (state.info.polls || [])
+    .filter((p) => !p.decision && (state.info.user.role === 'admin' || !p.voted))
+    .map(
+      (p) => `<a class="banner poll-banner" href="#/poll/${esc(p.id)}">🗳️<span><b>${esc(p.title)}</b> · ${
+        state.info.user.role === 'admin' ? 'see how the team is voting' : 'vote for the class time that suits you'
+      }</span><span class="go btn small">${state.info.user.role === 'admin' ? 'Results' : 'Vote'}</span></a>`,
+    )
+    .join('');
+}
+
+async function renderPoll(id) {
+  let p;
+  try {
+    p = await api(`/api/polls/${id}`);
+  } catch (err) {
+    app.innerHTML = `<section class="card"><div class="empty">${esc(err.message)}</div></section>`;
+    return;
+  }
+  const isAdmin = state.info.user.role === 'admin';
+  setTitle(p.title, `Daily ${p.hours}-hour class · ${p.days.length} days`);
+  const dayName = (d) => prettyDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const first = prettyDay(p.days[0], { weekday: 'long', day: 'numeric', month: 'long' });
+  const last = prettyDay(p.days[p.days.length - 1], { weekday: 'long', day: 'numeric', month: 'long' });
+  const decided = p.decision ? p.tally.find((t) => t.start === p.decision) : null;
+  const maxVotes = Math.max(1, ...p.tally.map((t) => t.votes));
+  const ranked = [...p.tally].filter((t) => t.votes).sort((a, b) => b.votes - a.votes || b.favourites - a.favourites);
+  const leader = ranked[0];
+
+  const intro = `<section class="card poll-hero">
+      <div class="poll-badge">🤖</div>
+      <h2>${esc(p.title)}</h2>
+      <p class="poll-dates">${esc(first)} – ${esc(last)} · ${p.days.length} days · ${p.hours} hours a day</p>
+      <p class="poll-intro">${esc(p.intro)}</p>
+      <div class="poll-topics"><b>What we'll learn</b><ul>${p.topics.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+      <div class="poll-days">${p.days.map((d) => `<span>${esc(dayName(d))}</span>`).join('')}</div>
+    </section>`;
+
+  const decisionCard = decided
+    ? `<section class="card poll-decided"><div class="poll-decided-ico">📅</div><div><b>Class time chosen</b><p>Every day, <b>${esc(slotLabel(decided.start, decided.end))}</b> (Lagos time)</p><small>${esc(first)} to ${esc(last)}</small></div>
+       ${isAdmin ? '<button type="button" class="btn soft small" id="poll-reopen">Reopen the vote</button>' : ''}</section>`
+    : '';
+
+  const results = `<section class="card">
+      <div class="card-head"><h2>${isAdmin ? 'Results' : 'How the team is voting'}</h2><span class="pill ${p.voters >= p.members && p.members ? 'active' : 'pending'}">${p.voters} of ${p.members} voted</span></div>
+      ${
+        ranked.length
+          ? `<div class="poll-bars">${p.tally
+              .filter((t) => t.votes)
+              .sort((a, b) => b.votes - a.votes || b.favourites - a.favourites)
+              .map(
+                (t) => `<div class="poll-bar ${leader && t.start === leader.start ? 'lead' : ''} ${p.decision === t.start ? 'chosen' : ''}">
+              <div class="poll-bar-top"><b>${esc(slotLabel(t.start, t.end))}</b><span>${t.votes} vote${t.votes === 1 ? '' : 's'}${t.favourites ? ` · ⭐ ${t.favourites}` : ''}</span></div>
+              <div class="inc-track"><span style="width:${(t.votes / maxVotes) * 100}%"></span></div>
+              ${isAdmin && t.names?.length ? `<small class="poll-names">${esc(t.names.join(', '))}</small>` : ''}
+              ${isAdmin && !p.decision ? `<button type="button" class="btn small poll-pick" data-pick="${esc(t.start)}">Pick this time</button>` : ''}
+            </div>`,
+              )
+              .join('')}</div>`
+          : '<p class="muted" style="margin:0">No votes yet.</p>'
+      }
+      ${isAdmin && p.waiting?.length ? `<p class="muted poll-waiting">Still to vote: ${esc(p.waiting.join(', '))}</p>` : ''}
+      ${
+        isAdmin && p.responses?.length
+          ? `<details class="poll-resp"><summary>Everyone's answers</summary>${p.responses
+              .map(
+                (r) => `<div class="poll-resp-row"><b>${esc(r.name)}</b>
+              <span>${r.slots.map((s) => esc(clock12(s))).join(', ')}${r.favourite ? ` · ⭐ ${esc(clock12(r.favourite))}` : ''}</span>
+              ${r.cantMake.length ? `<span class="neg">Can't make: ${r.cantMake.map((d) => esc(dayName(d))).join(', ')}</span>` : ''}
+              ${r.note ? `<span class="muted">“${esc(r.note)}”</span>` : ''}</div>`,
+              )
+              .join('')}</details>`
+          : ''
+      }
+    </section>`;
+
+  const mine = p.mine || { slots: [], favourite: null, cantMake: [], note: '' };
+  const form = p.decision
+    ? ''
+    : `<section class="card">
+      <div class="card-head"><h2>${p.mine ? 'Your vote' : 'When works for you?'}</h2>${p.mine ? '<span class="pill active">Voted ✓</span>' : ''}</div>
+      <p class="muted" style="margin:-6px 0 12px;font-size:14px">Tap <b>every</b> time that works for you (each is a ${p.hours}-hour class, Lagos time). Then tap ⭐ on your favourite.</p>
+      <form id="poll-form">
+        <div class="poll-slots">${p.tally
+          .map(
+            (t) => `<div class="poll-slot ${mine.slots.includes(t.start) ? 'on' : ''}" data-slot="${esc(t.start)}">
+            <button type="button" class="poll-slot-main">${esc(slotLabel(t.start, t.end))}</button>
+            <button type="button" class="poll-star ${mine.favourite === t.start ? 'on' : ''}" data-star="${esc(t.start)}" aria-label="Favourite">★</button>
+          </div>`,
+          )
+          .join('')}</div>
+        <div class="poll-cant"><b>Any day you can't make it?</b> <span class="muted">(optional)</span>
+          <div class="poll-cant-days">${p.days
+            .map((d) => `<label class="poll-day"><input type="checkbox" name="cant" value="${esc(d)}" ${mine.cantMake.includes(d) ? 'checked' : ''}><span>${esc(dayName(d))}</span></label>`)
+            .join('')}</div></div>
+        <label>Anything else? <span class="muted">(optional)</span><input name="note" maxlength="500" placeholder="e.g. Evenings are best because of work" value="${esc(mine.note || '')}"></label>
+        <div class="error"></div>
+        <button class="btn block" type="submit">${p.mine ? 'Update my vote' : 'Send my vote'}</button>
+      </form>
+    </section>`;
+
+  app.innerHTML = `<div class="poll-wrap">${intro}${decisionCard}${isAdmin ? results + form : form + (p.mine || p.decision ? results : '')}</div>`;
+
+  const f = app.querySelector('#poll-form');
+  if (f) {
+    let fav = mine.favourite;
+    f.querySelectorAll('.poll-slot-main').forEach((b) =>
+      b.addEventListener('click', () => {
+        const box = b.closest('.poll-slot');
+        box.classList.toggle('on');
+        if (!box.classList.contains('on') && fav === box.dataset.slot) {
+          fav = null;
+          box.querySelector('.poll-star').classList.remove('on');
+        }
+      }),
+    );
+    f.querySelectorAll('[data-star]').forEach((b) =>
+      b.addEventListener('click', () => {
+        fav = fav === b.dataset.star ? null : b.dataset.star;
+        f.querySelectorAll('[data-star]').forEach((x) => x.classList.toggle('on', x.dataset.star === fav));
+        if (fav) b.closest('.poll-slot').classList.add('on');
+      }),
+    );
+    onSubmit(f, async (d) => {
+      const slots = [...f.querySelectorAll('.poll-slot.on')].map((x) => x.dataset.slot);
+      if (!slots.length) throw new Error('Tap at least one time that works for you.');
+      const cantMake = [...f.querySelectorAll('input[name=cant]:checked')].map((x) => x.value);
+      await api(`/api/polls/${id}/vote`, { method: 'PUT', body: { slots, favourite: fav, cantMake, note: d.note } });
+      toast('Thanks — your vote is in 🗳️');
+      const st = (state.info.polls || []).find((x) => x.id === id);
+      if (st) st.voted = true;
+      renderPoll(id);
+    });
+  }
+  app.querySelectorAll('[data-pick]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!confirm(`Set the class for every day, ${slotLabel(b.dataset.pick, p.tally.find((t) => t.start === b.dataset.pick).end)}? The team will be notified.`)) return;
+      await api(`/api/admin/polls/${id}/decision`, { method: 'PUT', body: { start: b.dataset.pick } });
+      const st = (state.info.polls || []).find((x) => x.id === id);
+      if (st) st.decision = b.dataset.pick;
+      toast('Time set — the team has been notified 📅');
+      renderPoll(id);
+    }),
+  );
+  app.querySelector('#poll-reopen')?.addEventListener('click', async () => {
+    if (!confirm('Reopen the vote? The chosen time will be cleared.')) return;
+    await api(`/api/admin/polls/${id}/decision`, { method: 'PUT', body: { start: null } });
+    const st = (state.info.polls || []).find((x) => x.id === id);
+    if (st) st.decision = null;
+    renderPoll(id);
   });
 }
 

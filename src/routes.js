@@ -323,7 +323,7 @@ async function youtubeInfo(id) {
   return Object.keys(info).length ? info : null;
 }
 
-function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo, podcastPlan = require('./podcast-plan.json') } = {}) {
+function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate, notifier = createNotifier(), pusher = createPusher(), cronSecret, blob = defaultBlob(), reminderGapMs = 20000, clock = () => new Date(), fetchVideoInfo = youtubeInfo, podcastPlan = require('./podcast-plan.json'), polls = require('./polls.json') } = {}) {
   if (!sessionSecret) throw new Error('sessionSecret is required');
   const app = express();
 
@@ -407,7 +407,7 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
   }
 
   async function scoutingFor(userId) {
-    const today = dayIn();
+    const today = dayIn(clock());
     const entries = (await store.listScouting({ userId, from: addDays(today, -62) })).sort((a, b) => b.date.localeCompare(a.date));
     const min = await scoutingMinimum();
     // The podcast posted for today and yesterday (the days that can be logged),
@@ -532,6 +532,17 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
       rates: { NGN: rate },
       user: req.user ? publicUser(req.user) : null,
       // Everyone's profile pictures, by member id, so they show across the app.
+      polls: req.user
+        ? await Promise.all(
+            polls.map(async (p) => ({
+              id: p.id,
+              title: p.title,
+              decision: (await store.getSetting(`poll_decision:${p.id}`)) || null,
+              voted: Boolean(await store.getSetting(`poll_vote:${p.id}:${req.user.id}`)),
+              lastDay: p.days[p.days.length - 1],
+            })),
+          ).then((list) => list.filter((p) => p.lastDay >= dayIn()))
+        : undefined,
       avatars: req.user ? Object.fromEntries((await store.listSettings('avatar:')).map((r) => [r.key.slice('avatar:'.length), r.value])) : undefined,
       categories: { income: INCOME_CATEGORIES, expense: EXPENSE_CATEGORIES },
     });
@@ -1785,6 +1796,99 @@ function createApp(store, { sessionSecret, secureCookies = false, fetchLiveRate,
     const users = (await store.listUsers()).filter((u) => u.status === 'active' && u.id !== req.user.id);
     const members = await Promise.all(users.map(async (u) => ({ id: u.id, name: u.displayName, username: u.username, ...yearView(year, await loadYearGoals(u.id, year)) })));
     res.json({ year: Number(year), members: members.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) });
+  });
+
+  // --- time polls ------------------------------------------------------------
+  // The admin asks the team when to hold something (e.g. the holiday bootcamp).
+  // Polls are defined in src/polls.json. Each vote is a setting
+  // "poll_vote:<poll id>:<member id>"; the chosen time "poll_decision:<poll id>".
+
+  const findPoll = (id) => polls.find((p) => p.id === id);
+  const slotEnd = (start, hours) => `${String(Number(start.slice(0, 2)) + hours).padStart(2, '0')}${start.slice(2)}`;
+  async function pollVotes(poll) {
+    const rows = await store.listSettings(`poll_vote:${poll.id}:`);
+    return rows
+      .map((r) => {
+        try {
+          return { userId: r.key.slice(`poll_vote:${poll.id}:`.length), ...JSON.parse(r.value) };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  }
+  async function pollView(poll, user) {
+    const [votes, decision, users] = await Promise.all([pollVotes(poll), store.getSetting(`poll_decision:${poll.id}`), store.listUsers()]);
+    const members = users.filter((u) => u.status === 'active' && u.role !== 'admin');
+    const names = new Map(users.map((u) => [u.id, u.displayName]));
+    const isAdmin = user.role === 'admin';
+    const tally = poll.starts.map((start) => {
+      const who = votes.filter((v) => v.slots?.includes(start));
+      const fav = votes.filter((v) => v.favourite === start);
+      return { start, end: slotEnd(start, poll.hours), votes: who.length, favourites: fav.length, ...(isAdmin ? { names: who.map((v) => names.get(v.userId) || 'Someone') } : {}) };
+    });
+    const mine = votes.find((v) => v.userId === user.id) || null;
+    return {
+      ...poll,
+      decision: decision || null,
+      mine,
+      voters: votes.length,
+      members: members.length,
+      tally,
+      ...(isAdmin
+        ? {
+            responses: votes
+              .map((v) => ({ name: names.get(v.userId) || 'Someone', slots: v.slots || [], favourite: v.favourite || null, cantMake: v.cantMake || [], note: v.note || '', at: v.at }))
+              .sort((a, b) => a.name.localeCompare(b.name)),
+            waiting: members.filter((m) => !votes.some((v) => v.userId === m.id)).map((m) => m.displayName),
+          }
+        : {}),
+    };
+  }
+
+  app.get('/api/polls/:id', requireUser, async (req, res) => {
+    const poll = findPoll(req.params.id);
+    if (!poll) return res.status(404).json({ error: 'This poll does not exist.' });
+    res.json(await pollView(poll, req.user));
+  });
+
+  app.put('/api/polls/:id/vote', requireUser, async (req, res) => {
+    const poll = findPoll(req.params.id);
+    if (!poll) return res.status(404).json({ error: 'This poll does not exist.' });
+    if (await store.getSetting(`poll_decision:${poll.id}`)) return res.status(400).json({ error: 'The time has already been chosen.' });
+    const slots = [...new Set(Array.isArray(req.body?.slots) ? req.body.slots : [])].filter((s) => poll.starts.includes(s));
+    if (!slots.length) return res.status(400).json({ error: 'Pick at least one time that works for you.' });
+    const favourite = slots.includes(req.body?.favourite) ? req.body.favourite : null;
+    const cantMake = [...new Set(Array.isArray(req.body?.cantMake) ? req.body.cantMake : [])].filter((d) => poll.days.includes(d));
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const had = await store.getSetting(`poll_vote:${poll.id}:${req.user.id}`);
+    await store.setSetting(`poll_vote:${poll.id}:${req.user.id}`, JSON.stringify({ slots, favourite, cantMake, note, at: new Date().toISOString() }));
+    if (req.user.role !== 'admin') {
+      const fav = favourite ? ` · favourite ${favourite}–${slotEnd(favourite, poll.hours)}` : '';
+      await pushTo(await adminIds(), {
+        title: `🗳️ ${req.user.displayName.split(' ')[0]} ${had ? 'changed their' : 'voted on the'} ${poll.title} time`,
+        body: `${slots.length} time${slots.length > 1 ? 's' : ''} work${slots.length > 1 ? '' : 's'}${fav}${cantMake.length ? ` · can't make ${cantMake.length} day${cantMake.length > 1 ? 's' : ''}` : ''}`,
+        url: `/#/poll/${poll.id}`,
+        tag: `poll-${poll.id}-${req.user.id}`,
+      });
+    }
+    res.json(await pollView(poll, req.user));
+  });
+
+  // The admin picks the time (or reopens the vote with start: null).
+  app.put('/api/admin/polls/:id/decision', requireUser, requireAdmin, async (req, res) => {
+    const poll = findPoll(req.params.id);
+    if (!poll) return res.status(404).json({ error: 'This poll does not exist.' });
+    const start = req.body?.start ?? null;
+    if (start === null) {
+      await store.deleteSetting(`poll_decision:${poll.id}`);
+      return res.json(await pollView(poll, req.user));
+    }
+    if (!poll.starts.includes(start)) return res.status(400).json({ error: 'Pick one of the times.' });
+    await store.setSetting(`poll_decision:${poll.id}`, start);
+    const everyone = (await store.listUsers()).filter((u) => u.role !== 'admin' && u.status === 'active').map((u) => u.id);
+    await pushTo(everyone, { title: `📅 ${poll.title}: time chosen`, body: `Every day ${start}–${slotEnd(start, poll.hours)} (Lagos time). See you there!`, url: `/#/poll/${poll.id}`, tag: `poll-${poll.id}-decision` });
+    res.json(await pollView(poll, req.user));
   });
 
   // --- my whys --------------------------------------------------------------
