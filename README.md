@@ -68,6 +68,20 @@ The Notion integration must be connected to the **Prime Money — App Database**
 
 If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSACTIONS_DS`, `NOTION_SETTINGS_DS`, `NOTION_REQUESTS_DS`, `NOTION_SCOUTING_DS`, `NOTION_GOALS_DS`, `NOTION_DEVICES_DS`, `NOTION_LIBRARY_DS` and `NOTION_READING_DS` to the new data source IDs.
 
+## Christmas theme
+
+For the holidays the app has a Christmas look. Everything lives in `public/christmas/`:
+
+- `christmas.js` and `christmas.css`: a big Santa cap that drops onto the logo in the opening animation, snow, "Merry Christmas" in the greeting, a string of lights along the top, light snow behind the pages, capped logos on the sign-in page, menu and wallet cards, and a candy-cane stripe on the active menu item.
+- The capped app icons, favicon and logos (source: `brand/prime-team-icon-christmas.svg`). The original images are untouched in `public/`.
+
+To switch back after the holidays:
+
+1. In `public/index.html`, remove the `christmas.css` `<link>` and the `christmas.js` `<script>` (both marked with a "Christmas theme" comment).
+2. Change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon).
+
+Phones that added the app to the home screen may need it removed and added again to pick up a new icon.
+
 ## First use
 
 1. Open the site. The first visit shows **setup**: pick the team name and create the admin account.

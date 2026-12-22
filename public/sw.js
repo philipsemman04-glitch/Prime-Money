@@ -13,7 +13,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || 'Prime Team', {
       body: data.body || '',
-      icon: '/prime-team-192.png',
+      icon: '/christmas/prime-team-192.png',
       badge: '/prime-team-badge.png',
       tag: data.tag,
       renotify: Boolean(data.tag),
