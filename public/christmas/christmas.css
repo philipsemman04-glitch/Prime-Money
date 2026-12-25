@@ -39,9 +39,10 @@ html.xmas .shell { padding-top: 34px; }
 @keyframes xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
 /* ---------- small festive touches ---------- */
-/* Capped logos are bigger, with room above and left for the cap, so the logo itself stays in place. */
-.brand-wordmark.xmas-pad { height: 36.1px; margin: -2.1px 0 2px -4.1px; }
-.auth-brand .auth-wordmark.xmas-pad { height: 48.2px; margin: -8.2px 0 0 -8.2px; }
+/* The name is spelled in Christmas wreath letters (wider than the normal wordmark). */
+.brand-wordmark.xmas-wreath { height: 44px; width: auto; max-width: 100%; margin: -4px 0 0 -2px; }
+.auth-brand .auth-wordmark.xmas-wreath { height: 64px; width: auto; margin: -10px 0 0 -4px; }
+.auth-mobile-logo.xmas-wreath { width: 230px; max-width: 100%; height: auto; border-radius: 0; }
 .auth-brand { isolation: isolate; }
 .auth-brand .xmas-snow-auth { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
 /* The active menu item gets a candy-cane stripe on its left edge. */

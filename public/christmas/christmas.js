@@ -78,6 +78,9 @@
       g.innerHTML = '<g transform="translate(386 318) rotate(-14) scale(-1.6 1.6)"><path fill="#161c55" stroke="#161c55" stroke-width="20" stroke-linejoin="round" d="M-122 -8 C-118 -80 -92 -150 -48 -196 C-4 -240 64 -262 112 -236 C150 -214 168 -168 182 -122 C150 -150 118 -170 86 -168 C110 -110 124 -54 126 -8 Z"/><rect fill="#161c55" stroke="#161c55" stroke-width="20" stroke-linejoin="round" x="-158" y="-46" width="316" height="84" rx="42"/><circle fill="#161c55" stroke="#161c55" stroke-width="20" stroke-linejoin="round" cx="190" cy="-112" r="46"/><path fill="#d62839" d="M-122 -8 C-118 -80 -92 -150 -48 -196 C-4 -240 64 -262 112 -236 C150 -214 168 -168 182 -122 C150 -150 118 -170 86 -168 C110 -110 124 -54 126 -8 Z"/><path fill="#9e1426" d="M182 -122 C150 -150 118 -170 86 -168 C96 -146 104 -124 110 -100 C130 -124 156 -130 182 -122 Z"/><path fill="#ef4a57" opacity=".55" d="M-84 -40 C-80 -96 -60 -146 -24 -184 C-44 -140 -58 -94 -62 -40 Z"/><rect fill="#ffffff" x="-158" y="-46" width="316" height="84" rx="42"/><path fill="#dfe3ee" d="M-150 14 Q0 44 150 14 A42 42 0 0 1 116 38 H-116 A42 42 0 0 1 -150 14 Z"/><circle fill="#ffffff" cx="190" cy="-112" r="46"/><circle fill="#dfe3ee" cx="202" cy="-98" r="24" opacity=".7"/></g>';
       mark.appendChild(g);
     }
+    // The name slides out as Christmas wreath letters.
+    var word = intro.querySelector('.intro-shift > image');
+    if (word) word.setAttribute('href', '/christmas/prime-wreath-intro.png');
     var hello = intro.querySelector('.intro-greet span');
     if (hello) hello.textContent = 'Merry Christmas,';
     snowLayer(intro, 'xmas-snow-intro', WHITE);
@@ -87,8 +90,8 @@
   var SWAP = {
     '/logo-mark.png': '/christmas/logo-mark.png',
     '/prime-square.png': '/christmas/prime-square.png',
-    '/prime-wordmark-white.png': '/christmas/prime-wordmark-white.png',
-    '/prime-wordmark.png': '/christmas/prime-wordmark.png',
+    '/prime-wordmark-white.png': '/christmas/prime-wreath-white.png',
+    '/prime-wordmark.png': '/christmas/prime-wreath.png',
   };
   function dress(scope) {
     var imgs = scope.querySelectorAll ? scope.querySelectorAll('img') : [];
@@ -97,9 +100,12 @@
       var src = img.getAttribute('src');
       if (SWAP[src]) {
         img.setAttribute('src', SWAP[src]);
-        if (src.indexOf('wordmark') !== -1) img.classList.add('xmas-pad');
+        if (src.indexOf('wordmark') !== -1) img.classList.add('xmas-wreath');
       }
     }
+    // On phones the sign-in page shows the wreath name instead of the small square logo.
+    var mobile = scope.querySelector && scope.querySelector('img.auth-mobile-logo:not(.xmas-wreath)');
+    if (mobile) { mobile.setAttribute('src', '/christmas/prime-wreath.png'); mobile.setAttribute('alt', 'Prime Team'); mobile.classList.add('xmas-wreath'); }
     var brand = scope.querySelector && scope.querySelector('.auth-brand');
     if (brand) snowLayer(brand, 'xmas-snow-auth', WHITE);
   }
