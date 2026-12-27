@@ -79,7 +79,7 @@
       mark.appendChild(g);
     }
     var hello = intro.querySelector('.intro-greet span');
-    if (hello) hello.textContent = 'Merry Christmas,';
+    if (hello) hello.textContent = 'Compliments of the season,';
     snowLayer(intro, 'xmas-snow-intro', WHITE);
   }
 

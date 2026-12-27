@@ -72,7 +72,7 @@ If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSA
 
 For the holidays the app has a Christmas look. Everything lives in `public/christmas/`:
 
-- `christmas.js` and `christmas.css`: a big Santa cap that drops onto the logo in the opening animation, snow, "Merry Christmas" in the greeting, a string of lights along the top, light snow behind the pages, capped logos on the sign-in page, menu and wallet cards, and a candy-cane stripe on the active menu item.
+- `christmas.js` and `christmas.css`: a big Santa cap that drops onto the logo in the opening animation, snow, "Compliments of the season" in the greeting, a string of lights along the top, light snow behind the pages, capped logos on the sign-in page, menu and wallet cards, and a candy-cane stripe on the active menu item.
 - The capped app icons, favicon and logos (source: `brand/prime-team-icon-christmas.svg`). The original images are untouched in `public/`.
 
 To switch back after the holidays:
