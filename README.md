@@ -70,12 +70,12 @@ If the Notion tables are ever recreated, set `NOTION_MEMBERS_DS`, `NOTION_TRANSA
 
 ## Christmas theme
 
-For the holidays the app has a Christmas look. Everything lives in `public/christmas/`:
+The Christmas look is switched off (since 31 Dec 2026). Its files are kept in `public/christmas/` for next year:
 
 - `christmas.js` and `christmas.css`: a big Santa cap that drops onto the logo in the opening animation, snow, "Compliments of the season" in the greeting, a string of lights along the top, light snow behind the pages, capped logos on the sign-in page, menu and wallet cards, and a candy-cane stripe on the active menu item.
 - The capped app icons, favicon and logos (source: `brand/prime-team-icon-christmas.svg`). The original images are untouched in `public/`.
 
-To switch back after the holidays:
+To switch it on again, undo these steps (the opening animation's greeting now reads "Compliments of the season" in `public/index.html`; change it back to "Welcome back" when the season is over):
 
 1. In `public/index.html`, remove the `christmas.css` `<link>` and the `christmas.js` `<script>` (both marked with a "Christmas theme" comment).
 2. Change `/christmas/` back to `/` in the icon paths of `public/manifest.webmanifest`, `public/index.html` (favicon, 192px icon, apple-touch-icon) and `public/sw.js` (notification icon).
